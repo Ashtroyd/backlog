@@ -297,12 +297,21 @@ async function searchSeries(q: string): Promise<SearchResult[]> {
  * items keep the same external id from either source (friend matching stays
  * intact); the rare title without a MAL mapping gets a `kitsu:` id instead.
  */
+// Jikan tends to hang rather than fail fast when it is down, which made every
+// anime search wait ~10s before reaching Kitsu. Cap the wait, and after a
+// failure skip Jikan on this function instance for a few minutes.
+const JIKAN_TIMEOUT_MS = 3000;
+const JIKAN_COOLDOWN_MS = 5 * 60_000;
+let jikanDownUntil = 0;
+
 async function searchAnime(q: string): Promise<SearchResult[]> {
-  try {
-    const jikan = await searchAnimeJikan(q);
-    if (jikan.length > 0) return jikan;
-  } catch {
-    // fall through to Kitsu
+  if (Date.now() >= jikanDownUntil) {
+    try {
+      const jikan = await searchAnimeJikan(q);
+      if (jikan.length > 0) return jikan;
+    } catch {
+      jikanDownUntil = Date.now() + JIKAN_COOLDOWN_MS;
+    }
   }
   return searchAnimeKitsu(q);
 }
@@ -330,6 +339,7 @@ async function searchAnimeKitsu(q: string): Promise<SearchResult[]> {
   const res = await fetch(url, {
     next: { revalidate: 600 },
     headers: { Accept: "application/vnd.api+json" },
+    signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw new Error(`Kitsu ${res.status}`);
   const data = (await res.json()) as { data?: KitsuAnime[]; included?: KitsuMapping[] };
@@ -381,7 +391,10 @@ interface JikanAnime {
 
 async function searchAnimeJikan(q: string): Promise<SearchResult[]> {
   const url = `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=10&sfw=true`;
-  const res = await fetch(url, { next: { revalidate: 600 } });
+  const res = await fetch(url, {
+    next: { revalidate: 600 },
+    signal: AbortSignal.timeout(JIKAN_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`Jikan ${res.status}`);
   const data = (await res.json()) as { data?: JikanAnime[] };
 
