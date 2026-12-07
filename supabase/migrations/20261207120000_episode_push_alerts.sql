@@ -1,5 +1,6 @@
 -- Background new-episode alerts (sent by /api/cron/episode-alerts).
--- Run once in the Supabase SQL Editor, after 0008 (push_subscriptions).
+-- Needs push_subscriptions (the progress/notes/pins/push migration). Applied by
+-- the migration workflow on main; don't run it against production by hand.
 
 -- Last aired-episode count the sender saw for each tracked title. The first
 -- check stores a baseline and sends nothing; later increases notify.

@@ -74,9 +74,9 @@ localStorage era is uploaded to your account automatically on first login.
 
 ### Background episode alerts (optional)
 
-Run [`0008`](supabase/migrations/0008_progress_notes_pins_push.sql) and
+The tables come from the push-subscription migration and
 [`20261207120000_episode_push_alerts.sql`](supabase/migrations/20261207120000_episode_push_alerts.sql),
-then set these Vercel environment variables (`npx web-push generate-vapid-keys`
+which are applied with the other migrations. Then set these Vercel environment variables (`npx web-push generate-vapid-keys`
 makes the key pair):
 
 ```bash
