@@ -18,8 +18,14 @@ timeout, so an unavailable primary cannot hold up the fallback indefinitely. Unk
 air dates and oversized sources produce no badge rather than a guessed count.
 Optional device notifications require browser permission and a service worker.
 The first check establishes a baseline; only subsequent increases notify.
-Checks run while Backlog is open, not as background push. Background delivery
-still needs a scheduled server sender and push credentials.
+Checks also run while Backlog is open. With push configured (see the README),
+the toggle subscribes the device and a daily Vercel Cron job
+(`/api/cron/episode-alerts`) checks every Watching series/anime once per title,
+stores a per-item baseline, and sends one push per person (a digest when several
+titles have new episodes). Baselines older than a week are reset rather than
+announced. Expired subscriptions (404/410) are deleted; signing out removes the
+device's subscription. The run stops checking after four minutes, oldest-checked
+titles first, so a large library is finished on the next run.
 
 `GET /api/health` checks database reachability without returning rows. Responses
 are uncached and use a five-second database timeout. It does not prove every

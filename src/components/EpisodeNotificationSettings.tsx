@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/lib/backlog-store";
 import { episodeNotificationsKey } from "@/lib/use-episodes";
+import { backgroundPushConfigured, disableBackgroundPush, enableBackgroundPush } from "@/lib/push-subscription";
 
 function subscribe(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -32,8 +33,13 @@ export function EpisodeNotificationSettings() {
           setMessage("Notifications aren't ready yet. Reload Backlog and try again."); return;
         }
       }
+      let note = "";
+      if (enabled) await disableBackgroundPush().catch(() => {});
+      else if (backgroundPushConfigured() && !await enableBackgroundPush(userId).catch(() => false)) {
+        note = "Background alerts aren't available on this browser, so Backlog will check only while it's open.";
+      }
       localStorage.setItem(episodeNotificationsKey(userId), enabled ? "off" : "on");
-      window.dispatchEvent(new Event("episode-preference")); setMessage("");
+      window.dispatchEvent(new Event("episode-preference")); setMessage(note);
     } catch { setMessage("Couldn't save this preference on your device."); }
     finally { setBusy(false); }
   }
@@ -45,7 +51,9 @@ export function EpisodeNotificationSettings() {
         <span className={`absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${enabled ? "translate-x-5" : "translate-x-0"}`} />
       </button>
     </div>
-    <p className="mt-2 text-footnote text-muted">Checks series and anime in Continue while Backlog is open. Background push isn&apos;t enabled. This preference applies to this device.</p>
+    <p className="mt-2 text-footnote text-muted">{backgroundPushConfigured()
+      ? "Alerts you about new episodes of series and anime in Continue, once a day even when Backlog is closed, and while it's open. This preference applies to this device."
+      : "Checks series and anime in Continue while Backlog is open. This preference applies to this device."}</p>
     {message && <p role="status" className="mt-2 text-footnote text-body">{message}</p>}
   </div>;
 }
