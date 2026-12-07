@@ -5,7 +5,7 @@ import type { BacklogItem } from "./types";
 
 /**
  * A user's curated "top picks" shelf for one calendar month (see
- * supabase/migrations/0011_top_picks.sql and 0013_top_picks_friends_visible.sql).
+ * supabase/migrations/0012_top_picks.sql and 0014_top_picks_friends_visible.sql).
  * Editable by the owner only, but readable by accepted friends too.
  */
 export type TopPick = { id: string; position: number; item: BacklogItem };

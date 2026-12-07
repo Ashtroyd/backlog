@@ -55,7 +55,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ…
 
 ### Database
 
-The schema lives in [`supabase/migrations/`](supabase/migrations/) (19 files,
+The schema lives in [`supabase/migrations/`](supabase/migrations/) (20 files,
 applied in filename order). On a fresh Supabase project, apply all of them with
 the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started):
 
