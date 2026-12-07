@@ -53,9 +53,28 @@ NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ…
 ```
 
-On a fresh Supabase project, run
-[`supabase/migrations/0001_items.sql`](supabase/migrations/0001_items.sql) once
-in the SQL Editor to create the table.
+### Database
+
+The schema lives in [`supabase/migrations/`](supabase/migrations/) (19 files,
+applied in filename order). On a fresh Supabase project, apply all of them with
+the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started):
+
+```bash
+npx supabase login
+npx supabase link --project-ref <your-project-ref>
+npx supabase db push
+```
+
+(Without the CLI, run every file in order in the SQL Editor.)
+
+After that, migrations deploy automatically: the **Database migrations**
+workflow (`.github/workflows/migrations.yml`) dry-runs new migrations on pull
+requests and applies them on every push to `main`. It needs three repo secrets:
+`SUPABASE_ACCESS_TOKEN` (a personal access token), `SUPABASE_DB_PASSWORD` and
+`SUPABASE_PROJECT_ID` (the project ref). Add new migrations with
+`npx supabase migration new <name>` and never edit an applied one; make schema
+changes through migration files, not the dashboard, or `db push` will fall out
+of sync.
 
 Search needs no keys at all — it's powered by free, keyless sources, proxied
 through the app's own `/api/search`:
@@ -94,7 +113,7 @@ npm run lint    # eslint
 - **Import preview** can skip playtests, known utilities and possible same-title duplicates. Steam imports default to Backlog and preserve playtime; choose Playing explicitly when appropriate.
 - **Editing** preserves drafts after failed saves, warns before discarding changes, and groups secondary actions under More actions. Recent reviews have room for an excerpt.
 
-Before deploying these changes, apply `supabase/migrations/20260910084835_add_on_hold_status.sql` to the target database. It only adds the new enum value and does not modify existing library entries.
+This needs `supabase/migrations/20260910084835_add_on_hold_status.sql`, which only adds the new enum value and does not modify existing library entries.
 
 ### Isolated verification
 
@@ -119,8 +138,7 @@ an ongoing show completed. History remains private even for a shared title.
 Library JSON backups currently cover library items, **not dated watch logs**;
 replacing the library from a backup also removes its associated watch logs.
 
-Before deploying, apply
-`supabase/migrations/20261021090539_episode_watches.sql`. It adds an owner-only
+This needs `supabase/migrations/20261021090539_episode_watches.sql`, which adds an owner-only
 history table and two invoker functions for atomic logging and undo; it does not
 rewrite existing progress. No additional API keys are needed.
 
