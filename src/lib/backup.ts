@@ -65,15 +65,37 @@ export function looksLikeItem(i: unknown): i is BackupItem {
   const x = i as BackupItem;
   return (
     !!x &&
-    typeof x.id === "string" &&
+    isUuid(x.id) &&
     typeof x.title === "string" &&
     typeof x.media_type === "string" &&
-    typeof x.status === "string"
+    ITEM_STATUSES.has(x.status)
   );
 }
 
-const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
-const isPositive = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 1;
+/*
+ * Restore deletes the library before inserting, so anything Postgres would
+ * reject (bad uuid, impossible date, unknown status, out-of-range integer)
+ * must be filtered out here, or one bad row would fail the whole batch after
+ * the old data is gone.
+ */
+const INT4_MAX = 2147483647;
+const ITEM_STATUSES = new Set(["backlog", "in_progress", "on_hold", "completed", "dropped"]);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+const isCount = (n: unknown): n is number =>
+  Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= INT4_MAX;
+const isPositive = (n: unknown): n is number => isCount(n) && n >= 1;
+
+/** A real calendar date in YYYY-MM-DD form (rejects 2026-02-30). */
+export function isIsoDate(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+const isTimestamp = (v: unknown): v is string =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}[T ]/.test(v) && !Number.isNaN(Date.parse(v));
 
 function looksLikeEpisode(e: unknown): e is WatchEpisode {
   const x = e as WatchEpisode;
@@ -92,10 +114,9 @@ export function looksLikeWatchSession(s: unknown): s is BackupWatchSession {
   return (
     !!x &&
     typeof x === "object" &&
-    typeof x.id === "string" &&
-    typeof x.item_id === "string" &&
-    typeof x.watched_on === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(x.watched_on) &&
+    isUuid(x.id) &&
+    isUuid(x.item_id) &&
+    isIsoDate(x.watched_on) &&
     Array.isArray(x.episodes) &&
     x.episodes.length >= 1 &&
     x.episodes.length <= 100 &&
@@ -104,9 +125,9 @@ export function looksLikeWatchSession(s: unknown): s is BackupWatchSession {
     isCount(x.progress_before) &&
     isCount(x.progress_after) &&
     x.progress_after >= x.progress_before &&
-    typeof x.status_before === "string" &&
-    (x.started_at_before == null || typeof x.started_at_before === "string") &&
-    typeof x.created_at === "string"
+    ITEM_STATUSES.has(x.status_before) &&
+    (x.started_at_before == null || isIsoDate(x.started_at_before)) &&
+    isTimestamp(x.created_at)
   );
 }
 
