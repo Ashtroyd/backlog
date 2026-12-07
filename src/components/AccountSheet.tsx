@@ -12,6 +12,8 @@ import { useConfirm } from "./ConfirmDialog";
 import { Modal } from "./Modal";
 import { ThemeToggle } from "./ThemeToggle";
 import { EpisodeNotificationSettings } from "./EpisodeNotificationSettings";
+import { disableBackgroundPush } from "@/lib/push-subscription";
+import { episodeNotificationsKey } from "@/lib/use-episodes";
 import {
   ChevronRightIcon,
   CompassIcon,
@@ -88,7 +90,12 @@ export function AccountSheet({
       confirmLabel: "Sign Out",
       danger: true,
     });
-    if (ok) await supabase.auth.signOut();
+    if (!ok) return;
+    // Stop this account's background alerts reaching this device.
+    // The toggle is switched off too, so it doesn't show "on" without a subscription.
+    await disableBackgroundPush().catch(() => {});
+    try { if (session) localStorage.setItem(episodeNotificationsKey(session.user.id), "off"); } catch {}
+    await supabase.auth.signOut();
   }
 
   return (

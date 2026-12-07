@@ -91,6 +91,25 @@ The archive menu in the top-right can still **export a JSON backup** of your
 library or **import** one. Anything saved during the app's earlier
 localStorage era is uploaded to your account automatically on first login.
 
+### Background episode alerts (optional)
+
+The tables come from the push-subscription migration and
+[`20261207120000_episode_push_alerts.sql`](supabase/migrations/20261207120000_episode_push_alerts.sql),
+which are applied with the other migrations. Then set these Vercel environment variables (`npx web-push generate-vapid-keys`
+makes the key pair):
+
+```bash
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=…   # public half, shipped to browsers
+VAPID_PRIVATE_KEY=…              # server only
+VAPID_SUBJECT=mailto:you@example.com
+SUPABASE_SERVICE_ROLE_KEY=…      # server only; the job reads every subscriber's Watching list
+CRON_SECRET=…                    # any long random string; Vercel Cron sends it
+```
+
+`vercel.json` runs `/api/cron/episode-alerts` daily at 17:00 UTC (Hobby plans
+allow one run a day). Without these variables the toggle keeps checking only
+while the app is open.
+
 ## Deploying to Vercel
 
 Push the repo to GitHub and import it in Vercel, setting
