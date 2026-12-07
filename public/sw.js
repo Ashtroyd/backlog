@@ -32,6 +32,19 @@ const APP_PAGES = [
   "/profile",
 ];
 
+// Background new-episode alerts from /api/cron/episode-alerts.
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try { payload = event.data?.json() ?? {}; } catch { /* Show the generic alert below. */ }
+  const text = (value, fallback, max) => (typeof value === "string" && value ? value.slice(0, max) : fallback);
+  event.waitUntil(self.registration.showNotification(text(payload.title, "New episode available", 120), {
+    body: text(payload.body, "", 300),
+    icon: "/icon-192.png",
+    tag: text(payload.tag, "episode-digest", 64),
+    data: { url: text(payload.url, "/", 300) },
+  }));
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   let url;
