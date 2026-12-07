@@ -116,8 +116,9 @@ progress remains undated; editing **Total watched** corrects your place without
 inventing or deleting watch dates. Continue's **+1** also records a dated watch.
 Logging new episodes starts or resumes watching without automatically marking
 an ongoing show completed. History remains private even for a shared title.
-Library JSON backups currently cover library items, **not dated watch logs**;
-replacing the library from a backup also removes its associated watch logs.
+JSON backups include dated watch logs. Restoring one brings back the file's
+logs and keeps your current logs for every title the file contains; older
+backups (a plain list of items) still import.
 
 Before deploying, apply
 `supabase/migrations/20261021090539_episode_watches.sql`. It adds an owner-only

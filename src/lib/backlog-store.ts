@@ -12,6 +12,13 @@ import { supabase } from "./supabase";
 import { offlineGet, offlineSet } from "./offline-store";
 import { useOnline } from "./use-online";
 import type { WatchInput } from "./watch-history";
+import {
+  buildBackup,
+  looksLikeItem,
+  parseBackup,
+  watchSessionsToRestore,
+  type BackupWatchSession,
+} from "./backup";
 import type {
   BacklogItem,
   ItemMeta,
@@ -140,17 +147,6 @@ function normalizeUpdateFields(
       : null;
   }
   return fields;
-}
-
-function looksLikeItem(i: unknown): i is BacklogItem {
-  const x = i as BacklogItem;
-  return (
-    !!x &&
-    typeof x.id === "string" &&
-    typeof x.title === "string" &&
-    typeof x.media_type === "string" &&
-    typeof x.status === "string"
-  );
 }
 
 /** One-time upload of items from the app's localStorage era. */
@@ -675,20 +671,25 @@ export async function fetchContinueItems(
 
 /* ---------- backup ---------- */
 
-/** Downloads the whole cloud library as a JSON backup file. */
+const INSERT_CHUNK = 500;
+
+/** Downloads the whole cloud library, with dated watch history, as a JSON backup file. */
 export async function exportBacklog() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not signed in.");
-  const { data, error } = await supabase
-    .from("items")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  const items = (data ?? []).map(({ user_id: _user, ...rest }) => rest);
-  const blob = new Blob([JSON.stringify(items, null, 2)], {
+  const [items, sessions] = await Promise.all([
+    supabase
+      .from("items")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+    fetchAllWatchSessions(user.id),
+  ]);
+  if (items.error) throw items.error;
+  const backup = buildBackup(items.data ?? [], sessions);
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);
@@ -699,21 +700,46 @@ export async function exportBacklog() {
   URL.revokeObjectURL(url);
 }
 
-/** Replaces the cloud library with the contents of a backup file. */
+/** Every dated watch log the user owns, oldest first, paged past the API row cap. */
+async function fetchAllWatchSessions(userId: string): Promise<BackupWatchSession[]> {
+  const rows: BackupWatchSession[] = [];
+  const page = 1000;
+  for (let from = 0; ; from += page) {
+    const { data, error } = await supabase
+      .from("episode_watch_sessions")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + page - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as BackupWatchSession[]));
+    if (!data || data.length < page) return rows;
+  }
+}
+
+/**
+ * Replaces the cloud library with the contents of a backup file. Watch
+ * history from the file is restored, and current history for titles that
+ * come back is kept (deleting items would otherwise cascade it away).
+ */
 export async function importBacklog(
   text: string,
   userId: string,
-): Promise<{ count: number } | { error: string }> {
-  let parsed: unknown;
+): Promise<{ count: number; watchCount: number } | { error: string }> {
+  const parsed = parseBackup(text);
+  if ("error" in parsed) return parsed;
+  const valid = parsed.items;
+
+  let current: BackupWatchSession[];
   try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { error: "Couldn't read that file." };
+    current = (await fetchAllWatchSessions(userId)).map(
+      ({ user_id: _user, ...rest }: BackupWatchSession & { user_id?: string }) => rest,
+    );
+  } catch (e) {
+    return { error: (e as Error).message ?? "Couldn't read your watch history." };
   }
-  if (!Array.isArray(parsed)) {
-    return { error: "That file doesn't look like a Backlog backup." };
-  }
-  const valid = parsed.filter(looksLikeItem);
+  const sessions = watchSessionsToRestore(valid, parsed.watchSessions, current);
 
   const { error: deleteError } = await supabase
     .from("items")
@@ -721,11 +747,18 @@ export async function importBacklog(
     .eq("user_id", userId);
   if (deleteError) return { error: deleteError.message };
 
-  if (valid.length) {
+  for (let i = 0; i < valid.length; i += INSERT_CHUNK) {
     const { error: insertError } = await supabase
       .from("items")
-      .insert(valid.map((i) => ({ ...i, user_id: userId })));
+      .insert(valid.slice(i, i + INSERT_CHUNK).map((item) => ({ ...item, user_id: userId })));
     if (insertError) return { error: insertError.message };
   }
-  return { count: valid.length };
+  for (let i = 0; i < sessions.length; i += INSERT_CHUNK) {
+    const { error: watchError } = await supabase
+      .from("episode_watch_sessions")
+      .insert(sessions.slice(i, i + INSERT_CHUNK).map((s) => ({ ...s, user_id: userId })));
+    if (watchError)
+      return { error: `Library restored, but watch history failed: ${watchError.message}` };
+  }
+  return { count: valid.length, watchCount: sessions.length };
 }
