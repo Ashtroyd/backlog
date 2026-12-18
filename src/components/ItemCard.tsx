@@ -3,14 +3,17 @@
 import Image from "next/image";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast-bus";
+import { saveWithUndo } from "@/lib/undo";
+import { nextEpisode, undoPatchFor, waitingDetail } from "@/lib/quick-edit";
 import { motion } from "motion/react";
 import { STATUS_ORDER, statusLabel, type Section } from "@/lib/sections";
 import { todayISODate } from "@/lib/format";
+import { nextWatchEpisodes } from "@/lib/watch-history";
 import type { BacklogItem, ItemStatus } from "@/lib/types";
 import type { UpdatePatch } from "@/lib/backlog-store";
 import { StarRating } from "./StarRating";
 import { PopoverMenu, useMenu, type MenuSections } from "./PopoverMenu";
-import { CheckIcon, HeartIcon, PinIcon, TrashIcon } from "./icons";
+import { CheckIcon, HeartIcon, PinIcon, PlusIcon, TrashIcon } from "./icons";
 
 export const STATUS_DOT: Record<BacklogItem["status"], string> = {
   backlog: "bg-line-strong",
@@ -67,7 +70,7 @@ function contextLine(item: BacklogItem, section: Section): React.ReactNode {
     return displayStatusLabel(item, section);
   }
   if (item.status === "backlog") {
-    return releaseBadge(item)?.label ?? item.release_year ?? "Up next";
+    return releaseBadge(item)?.label ?? waitingDetail(item) ?? "Up next";
   }
   return statusLabel(item.status, section);
 }
@@ -141,17 +144,60 @@ export function ItemCard({
     }
   }
 
+  /** A menu edit that saves now and offers Undo, instead of asking first. */
+  async function saveUndoable(patch: UpdatePatch, message: string, undo = undoPatchFor(item, patch)) {
+    if (!onUpdate || busy) return;
+    setBusy(true);
+    try {
+      await saveWithUndo({
+        message,
+        save: (p: UpdatePatch) => onUpdate(item.id, p),
+        patch,
+        undo,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** Mirrors DetailModal's convenience: first move out of the backlog defaults the start date to today. */
   function quickSetStatus(next: ItemStatus) {
     const patch: UpdatePatch = { status: next };
     if ((next === "in_progress" || next === "completed") && !item.started_at) {
       patch.started_at = todayISODate();
     }
-    void save(patch);
+    void saveUndoable(patch, `${item.title} · ${displayStatusLabel({ ...item, status: next }, section)}`);
   }
+
+  const upNextEpisode = nextEpisode(item);
 
   const sections: MenuSections = onUpdate
     ? [
+        upNextEpisode != null
+          ? [
+              {
+                label: `Watched Episode ${upNextEpisode}`,
+                icon: <PlusIcon className="h-[18px] w-[18px]" />,
+                onSelect: () => {
+                  // Logged through the watch history like Home's +1, so the
+                  // diary stays right; the request id doubles as the undo key.
+                  const requestId = crypto.randomUUID();
+                  void saveUndoable(
+                    {
+                      watch: {
+                        requestId,
+                        watchedOn: todayISODate(),
+                        rewatch: false,
+                        episodes: nextWatchEpisodes(upNextEpisode - 1, 1, null, item.meta?.episodes ?? null),
+                      },
+                    },
+                    `${item.title} · episode ${upNextEpisode}`,
+                    { undoWatch: requestId },
+                  );
+                },
+              },
+            ]
+          : [],
         STATUS_ORDER.filter((s) => s !== item.status).map((s) => ({
           label: actionLabel(s, section),
           onSelect: () => quickSetStatus(s),

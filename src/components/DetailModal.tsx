@@ -828,11 +828,22 @@ export function DetailModal({
                 {status === "completed" && (
                   <div ref={ratingRef}>
                     <Row label="Rating">
-                      <StarRating
-                        value={rating}
-                        onChange={(v) => void quick({ rating: v })}
-                        size={22}
-                      />
+                      <div className="flex items-center gap-3">
+                        {rating != null && (
+                          <button
+                            type="button"
+                            onClick={() => void quick({ rating: null })}
+                            className="min-h-11 text-subhead text-accent"
+                          >
+                            Clear
+                          </button>
+                        )}
+                        <StarRating
+                          value={rating}
+                          onChange={(v) => void quick({ rating: v })}
+                          size={26}
+                        />
+                      </div>
                     </Row>
                   </div>
                 )}
