@@ -42,7 +42,7 @@ import { removeWithUndo, saveWithUndo } from "@/lib/undo";
 import { surprisePick, undoPatchFor } from "@/lib/quick-edit";
 import { nextWatchEpisodes } from "@/lib/watch-history";
 
-/** Sections with a supported bulk-import source (Steam, MyAnimeList, Letterboxd). */
+/** Sections with a bulk-import source (Steam, MyAnimeList, AniList, Letterboxd, CSV). */
 const IMPORTABLE_MEDIA_TYPES = new Set(["game", "anime", "movie", "series"]);
 
 type Filter = "all" | ItemStatus;

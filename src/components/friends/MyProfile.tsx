@@ -13,6 +13,7 @@ import { ProfileHero } from "./ProfileHero";
 import { FavouritesRow } from "./FavouritesRow";
 import { StatsPanel } from "./StatsPanel";
 import { TopPicksMonthSection } from "./TopPicksMonthSection";
+import { PosterWall } from "./PosterWall";
 
 export default function MyProfile() {
   const { session, profile, setProfile } = useAuth();
@@ -242,6 +243,14 @@ export default function MyProfile() {
           emptyText="No favourites yet — open an item and tap the heart to feature it here."
         />
       </section>
+
+      <div className="mt-10">
+        <PosterWall
+          items={allItems}
+          heading="Your wall"
+          emptyText="Everything you finish lands here as a wall of covers."
+        />
+      </div>
     </div>
   );
 }

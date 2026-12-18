@@ -206,6 +206,25 @@ http
     if (url.pathname === "/steam-api/ISteamUser/GetPlayerSummaries/v0002/") {
       return json(res, { response: { players: [{ steamid: url.searchParams.get("steamids"), personaname: "Review Player" }] } });
     }
+    if (url.pathname === "/anilist" && req.method === "POST") {
+      const { variables } = await body(req);
+      if (variables?.name !== "reviewer")
+        return json(res, { data: { MediaListCollection: null }, errors: [{ message: "User not found", status: 404 }] }, 404);
+      const media = (id, idMal, english, romaji, episodes, seasonYear) => ({ id, idMal, title: { english, romaji }, coverImage: { large: null }, episodes, seasonYear });
+      const none = { year: null, month: null, day: null };
+      return json(res, { data: { MediaListCollection: { lists: [
+        { entries: [
+          { status: "CURRENT", progress: 5, score: 0, startedAt: { year: 2026, month: 11, day: 2 }, completedAt: none, media: media(171018, 57334, "Dan Da Dan", "Dandadan", 12, 2024) },
+          { status: "CURRENT", progress: 500, score: 0, startedAt: none, completedAt: none, media: media(21, 21, "One Piece", "ONE PIECE", null, 1999) },
+        ] },
+        { entries: [
+          { status: "COMPLETED", progress: 12, score: 9, startedAt: { year: 2024, month: 12, day: 1 }, completedAt: { year: 2024, month: 12, day: 31 }, media: media(130003, 47917, "Bocchi the Rock!", "Bocchi the Rock!", 12, 2022) },
+        ] },
+        { entries: [
+          { status: "PLANNING", progress: 0, score: 0, startedAt: none, completedAt: none, media: media(999001, null, null, "AniList Only Short", 1, 2025) },
+        ] },
+      ] } } });
+    }
     if (url.pathname === "/__review/steam-play" && req.method === "POST") {
       const { appid, minutes } = await body(req);
       const game = steamGames.find((g) => String(g.appid) === String(appid));
@@ -445,6 +464,14 @@ http
   .listen(3101, "127.0.0.1", () =>
     console.log("Review data: http://127.0.0.1:3101"),
   );
+// Offline search answers for the CSV importer spec; anything else goes upstream.
+const searchFixtures = {
+  "series:Severance": { externalId: "95396", title: "Severance", year: 2022 },
+  "series:Nowhere Show": { externalId: "nope", title: "Something Else", year: 1990 },
+  "movie:Dune": { externalId: "438631", title: "Dune", year: 2021 },
+  "series:Dune": { externalId: "90228", title: "Dune: Prophecy", year: 2024 },
+  "movie:Severance": { externalId: "29426", title: "Severance", year: 2006 },
+};
 const proxy = http
   .createServer((req, res) => {
     if (req.url.startsWith("/api/episodes/catalogue")) return json(res, {
@@ -475,6 +502,11 @@ const proxy = http
         result: { year: 2024, genres: ["Adventure"], meta: {} },
       });
     if (req.url.startsWith("/api/trending")) return json(res, { results: [] });
+    if (req.url.startsWith("/api/search?")) {
+      const q = new URL(req.url, "http://proxy").searchParams;
+      const hit = searchFixtures[`${q.get("type")}:${q.get("q")}`];
+      if (hit) return json(res, { results: [{ coverUrl: null, genres: ["Drama"], meta: {}, ...hit }] });
+    }
     const upstream = http.request(
       {
         hostname: "127.0.0.1",

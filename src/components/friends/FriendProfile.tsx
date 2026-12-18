@@ -22,6 +22,8 @@ import { TasteMatchCard } from "./TasteMatchCard";
 import { ProfileHero } from "./ProfileHero";
 import { FavouritesRow } from "./FavouritesRow";
 import { TopPicksMonthSection } from "./TopPicksMonthSection";
+import { PosterWall } from "./PosterWall";
+import { FriendItemModal } from "./FriendItemModal";
 
 export default function FriendProfile({ username }: { username: string }) {
   const { session } = useAuth();
@@ -34,6 +36,7 @@ export default function FriendProfile({ username }: { username: string }) {
   const [myItems, setMyItems] = useState<BacklogItem[]>([]);
   const [theirFavorites, setTheirFavorites] = useState<BacklogItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [wallItemId, setWallItemId] = useState<string | null>(null);
 
   // Bumped after any friendship action; the effect below refetches.
   const [version, setVersion] = useState(0);
@@ -102,6 +105,7 @@ export default function FriendProfile({ username }: { username: string }) {
   }
 
   const { profile, relation, friendshipId } = view;
+  const wallItem = theirItems.find((i) => i.id === wallItemId) ?? null;
 
   async function act(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -197,6 +201,11 @@ export default function FriendProfile({ username }: { username: string }) {
               <FavouritesRow favorites={theirFavorites} />
             </section>
           )}
+          <PosterWall
+            items={theirItems}
+            heading={relation === "self" ? "Your wall" : `${profile.display_name}'s wall`}
+            onOpen={(item) => setWallItemId(item.id)}
+          />
           <TopPicksMonthSection
             userId={profile.id}
             friend={relation === "friends" ? { profile, myItemsByKey } : undefined}
@@ -211,6 +220,17 @@ export default function FriendProfile({ username }: { username: string }) {
           />
         </div>
       )}
+
+      <FriendItemModal
+        item={wallItem}
+        profile={profile}
+        mine={
+          wallItem && relation === "friends"
+            ? (myItemsByKey.get(`${wallItem.media_type}:${wallItem.external_id}`) ?? null)
+            : null
+        }
+        onClose={() => setWallItemId(null)}
+      />
 
       {(relation === "none" || relation === "outgoing" || relation === "incoming") && (
         <div className="mt-8 rounded-2xl border border-line bg-surface p-8 text-center">
