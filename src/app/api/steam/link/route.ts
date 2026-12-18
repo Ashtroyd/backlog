@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     const player = await fetchPlayerSummary(steamId);
 
     // A different profile starts a fresh baseline.
-    const { data: existing } = await db.from("steam_links").select("steam_id").eq("user_id", userId).maybeSingle();
+    const { data: existing } = await db.from("steam_links").select("steam_id,pause_after_days").eq("user_id", userId).maybeSingle();
     if (existing && existing.steam_id !== steamId) await db.from("steam_playtime").delete().eq("user_id", userId);
     const { error } = await db.from("steam_links").upsert(
       { user_id: userId, steam_id: steamId, persona_name: player.name, avatar_url: player.avatar, linked_at: new Date().toISOString(), last_synced_at: null, last_status: null },
@@ -37,7 +37,9 @@ export async function POST(request: Request) {
     );
     if (error) return Response.json({ error: "save_failed", message: "Couldn't save the link. Try again." }, { status: 502 });
 
-    const result = await runSteamSync(db, userId, steamId, new Date().toISOString().slice(0, 10));
+    // A fresh link starts with auto-pause at a month; a re-link keeps the choice.
+    const pauseAfterDays = existing ? (existing.pause_after_days ?? null) : 30;
+    const result = await runSteamSync(db, userId, steamId, new Date().toISOString().slice(0, 10), pauseAfterDays);
     return Response.json({ steamId, personaName: player.name, avatarUrl: player.avatar, ...result }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error(JSON.stringify({ event: "steam_link_failed", reason: err instanceof Error ? err.message : "unknown" }));

@@ -16,7 +16,7 @@ export type SteamGame = {
 export type PlaytimeRow = { appid: string; name: string; minutes: number; last_played: string | null; dismissed: boolean };
 
 /** The library side: a game title that came from Steam (external_id is the appid). */
-export type SyncItem = { id: string; external_id: string; title: string; status: string; hours_played: number | null };
+export type SyncItem = { id: string; external_id: string; title: string; status: string; hours_played: number | null; updated_at: string };
 
 export type PlannedEntry = {
   itemId: string;
@@ -37,7 +37,13 @@ export type SyncPlan = {
   hours: { itemId: string; hours: number }[];
   /** Snapshot rows that are new or changed. */
   snapshot: { appid: string; name: string; minutes: number; last_played: string | null }[];
+  /** Playing games left untouched for a while: move to Paused. */
+  pause: { itemId: string; title: string }[];
+  /** Paused games played again: back to Playing. */
+  resume: { itemId: string; title: string }[];
 };
+
+export type PauseAfterDays = 14 | 30 | null;
 
 /** A diary entry holds at most a day. */
 export const MAX_ENTRY_MINUTES = 1440;
@@ -88,11 +94,13 @@ export function planSteamSync(
   previous: PlaytimeRow[],
   library: SyncItem[],
   today: string,
+  { pauseAfterDays = null, now = new Date() }: { pauseAfterDays?: PauseAfterDays; now?: Date } = {},
 ): SyncPlan {
   const before = new Map(previous.map((row) => [row.appid, row]));
   const byAppid = matchLibrary(games, library);
   const baseline = previous.length === 0;
-  const plan: SyncPlan = { baseline, entries: [], hours: [], snapshot: [] };
+  const plan: SyncPlan = { baseline, entries: [], hours: [], snapshot: [], pause: [], resume: [] };
+  const idleSince = pauseAfterDays ? now.getTime() - pauseAfterDays * 86_400_000 : null;
 
   for (const game of games) {
     const old = before.get(game.appid);
@@ -125,6 +133,15 @@ export function planSteamSync(
         });
       }
     }
+    // Played again after a pause: back to Playing. Left alone for a while,
+    // on Steam and in Backlog: to Paused. Only for titles added from Steam;
+    // a title added from IMDb may be played on another platform.
+    if (delta > 0 && item.status === "on_hold") plan.resume.push({ itemId: item.id, title: item.title });
+    if (
+      idleSince != null && delta <= 0 && item.status === "in_progress" && item.external_id === game.appid &&
+      game.lastPlayed > 0 && game.lastPlayed * 1000 < idleSince && Date.parse(item.updated_at) < idleSince
+    ) plan.pause.push({ itemId: item.id, title: item.title });
+
     // Hours only go up: a title may also have time from other platforms.
     const steamHours = roundHours(game.minutes);
     const afterLog = Math.round(((item.hours_played ?? 0) + (delta > 0 ? delta / 60 : 0)) * 10) / 10;
@@ -174,16 +191,24 @@ export function planSteamImport(
     .sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
 }
 
-/** A short line for the toast after a sync. */
-export function syncSummary(entries: Pick<PlannedEntry, "title" | "minutes">[]): string | null {
-  if (!entries.length) return null;
-  const byTitle = new Map<string, number>();
-  for (const e of entries) byTitle.set(e.title, (byTitle.get(e.title) ?? 0) + e.minutes);
-  const fmt = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
-  if (byTitle.size === 1) {
-    const [[title, minutes]] = [...byTitle];
-    return `Steam: logged ${fmt(minutes)} of ${title}`;
+/** A short line for the toast after a sync, or null when nothing changed. */
+export function syncSummary(
+  entries: Pick<PlannedEntry, "title" | "minutes">[],
+  { paused = [], resumed = [], pauseAfterDays = null, recent = false }:
+    { paused?: string[]; resumed?: string[]; pauseAfterDays?: PauseAfterDays; recent?: boolean } = {},
+): string | null {
+  const parts: string[] = [];
+  const games = (titles: string[]) => (titles.length === 1 ? titles[0] : `${titles.length} games`);
+  if (entries.length) {
+    const byTitle = new Map<string, number>();
+    for (const e of entries) byTitle.set(e.title, (byTitle.get(e.title) ?? 0) + e.minutes);
+    const fmt = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
+    const total = [...byTitle.values()].reduce((a, b) => a + b, 0);
+    const what = byTitle.size === 1 ? `${fmt(total)} of ${[...byTitle.keys()][0]}` : `${fmt(total)} across ${byTitle.size} games`;
+    parts.push(`logged ${what}${recent ? " from the last two weeks" : ""}`);
   }
-  const total = [...byTitle.values()].reduce((a, b) => a + b, 0);
-  return `Steam: logged ${fmt(total)} across ${byTitle.size} games`;
+  if (resumed.length) parts.push(`${games(resumed)} back to Playing`);
+  if (paused.length) parts.push(`paused ${games(paused)} (not played in ${pauseAfterDays === 14 ? "2 weeks" : "a month"})`);
+  if (!parts.length) return null;
+  return `Steam: ${parts.join("; ")}`;
 }

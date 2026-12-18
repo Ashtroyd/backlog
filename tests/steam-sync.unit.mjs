@@ -16,7 +16,7 @@ const { planSteamSync, planSteamImport, steamSuggestions, syncSummary, MAX_ENTRY
 const unix = (iso) => Date.parse(iso) / 1000;
 const game = (appid, minutes, lastPlayed = "2026-12-17T20:00:00Z", name = `Game ${appid}`, recentMinutes = 0) => ({ appid, name, minutes, lastPlayed: lastPlayed ? unix(lastPlayed) : 0, recentMinutes });
 const row = (appid, minutes, last_played = "2026-12-10T20:00:00.000Z", extra = {}) => ({ appid, name: `Game ${appid}`, minutes, last_played, dismissed: false, ...extra });
-const item = (id, external_id, extra = {}) => ({ id, external_id, title: `Title ${id}`, status: "in_progress", hours_played: null, ...extra });
+const item = (id, external_id, extra = {}) => ({ id, external_id, title: `Title ${id}`, status: "in_progress", hours_played: null, updated_at: "2026-01-01T00:00:00Z", ...extra });
 
 test("first sync records totals, logs nothing, and lifts hours to Steam's", () => {
   const plan = planSteamSync([game("10", 600), game("20", 0, null)], [], [item("a", "10", { hours_played: 2 })], "2026-12-18");
@@ -108,4 +108,36 @@ test("import: everything not in the library, with a status from when it was last
   ];
   const plan = planSteamImport(rows, [{ external_id: "4", title: "x" }, { external_id: "tt9", title: "ELDEN RING" }], now);
   assert.deepEqual(plan.map((g) => [g.appid, g.status]), [["2", "on_hold"], ["1", "in_progress"], ["3", "backlog"]]);
+});
+
+test("auto-pause: Playing games idle on Steam and in Backlog move to Paused; played again comes back", () => {
+  const now = new Date("2026-12-18T12:00:00Z");
+  const games = [
+    game("1", 600, "2026-11-01T20:00:00Z"), // idle 47 days
+    game("2", 600, "2026-11-30T20:00:00Z"), // played 18 days ago
+    game("3", 600, "2026-11-01T20:00:00Z"), // idle, but resumed in Backlog last week
+    game("4", 600, "2026-11-01T20:00:00Z"), // idle, already paused
+    game("5", 600, "2026-11-01T20:00:00Z", "Console Game"), // idle; added from IMDb
+    game("6", 700, "2026-12-17T20:00:00Z"), // paused, played again
+    game("7", 0, null), // never played on Steam
+  ];
+  const previous = games.map((g) => row(g.appid, g.appid === "6" ? 600 : g.minutes));
+  const lib = [item("a", "1"), item("b", "2"), item("c", "3", { updated_at: "2026-12-12T09:00:00Z" }), item("d", "4", { status: "on_hold" }),
+    item("e", "tt5", { title: "Console Game" }), item("f", "6", { status: "on_hold" }), item("g", "7")];
+  const month = planSteamSync(games, previous, lib, "2026-12-18", { pauseAfterDays: 30, now });
+  assert.deepEqual(month.pause.map((p) => p.itemId), ["a"]);
+  assert.deepEqual(month.resume.map((r) => r.itemId), ["f"]);
+  const fortnight = planSteamSync(games, previous, lib, "2026-12-18", { pauseAfterDays: 14, now });
+  // 18 days idle pauses at 2 weeks, not at a month; c was touched in Backlog 6 days ago either way.
+  assert.deepEqual(fortnight.pause.map((p) => p.itemId), ["a", "b"]);
+  assert.deepEqual(planSteamSync(games, previous, lib, "2026-12-18", { pauseAfterDays: null, now }).pause, []);
+});
+
+test("sync summary adds pauses and returns to Playing", () => {
+  assert.equal(syncSummary([], { paused: ["Hades"], pauseAfterDays: 30 }), "Steam: paused Hades (not played in a month)");
+  assert.equal(
+    syncSummary([{ title: "Celeste", minutes: 45 }], { paused: ["A", "B"], resumed: ["Celeste"], pauseAfterDays: 14 }),
+    "Steam: logged 45m of Celeste; Celeste back to Playing; paused 2 games (not played in 2 weeks)",
+  );
+  assert.equal(syncSummary([{ title: "Hades", minutes: 60 }], { recent: true }), "Steam: logged 1h of Hades from the last two weeks");
 });

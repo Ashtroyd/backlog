@@ -213,6 +213,13 @@ http
       game.rtime_last_played = Math.floor(Date.now() / 1000);
       return json(res, game);
     }
+    if (url.pathname === "/__review/steam-idle" && req.method === "POST") {
+      // Last played on Steam, and last touched in Backlog, `days` ago.
+      const { appid, itemId, days } = await body(req);
+      steamGames.find((g) => String(g.appid) === String(appid)).rtime_last_played = daysAgo(days);
+      items.find((i) => i.id === itemId).updated_at = new Date(Date.now() - days * 86400_000).toISOString();
+      return json(res, { ok: true });
+    }
     if (url.pathname === "/__review/steam-private" && req.method === "POST") {
       steamPrivate = Boolean((await body(req)).private);
       return json(res, { steamPrivate });
@@ -230,7 +237,7 @@ http
       if (req.method === "POST") {
         const input = await body(req);
         for (const row of Array.isArray(input) ? input : [input]) {
-          const next = { dismissed: false, ...row, user_id: user.id };
+          const next = { ...(isLinks ? { pause_after_days: 30 } : { dismissed: false }), ...row, user_id: user.id };
           const at = table.findIndex((r) => key(r) === key(next));
           if (at >= 0) table[at] = { ...table[at], ...next };
           else table.push(next);

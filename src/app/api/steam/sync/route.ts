@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (!caller) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { db, userId } = caller;
 
-  const { data: link, error } = await db.from("steam_links").select("steam_id,last_synced_at").eq("user_id", userId).maybeSingle();
+  const { data: link, error } = await db.from("steam_links").select("steam_id,last_synced_at,pause_after_days").eq("user_id", userId).maybeSingle();
   if (error) return Response.json({ error: "unavailable" }, { status: 502 });
   if (!link) return Response.json({ error: "not_linked" }, { status: 404 });
   if (link.last_synced_at && Date.now() - Date.parse(link.last_synced_at) < MIN_INTERVAL_MS) {
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await runSteamSync(db, userId, link.steam_id, new Date().toISOString().slice(0, 10));
+    const result = await runSteamSync(db, userId, link.steam_id, new Date().toISOString().slice(0, 10), link.pause_after_days ?? null);
     return Response.json(result, { status: result.status === "private" ? 403 : 200, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error(JSON.stringify({ event: "steam_sync_failed", reason: err instanceof Error ? err.message : "unknown" }));

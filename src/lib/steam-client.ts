@@ -5,6 +5,7 @@ import { planSteamImport, steamSuggestions, syncSummary, type PlaytimeRow } from
 
 export type SteamLink = {
   steam_id: string;
+  pause_after_days: 14 | 30 | null;
   persona_name: string | null;
   avatar_url: string | null;
   linked_at: string;
@@ -27,7 +28,7 @@ export function onSteamChange(fn: Listener) { syncListeners.add(fn); return () =
 
 export async function loadSteamLink(userId: string): Promise<SteamLink | null> {
   const { data, error } = await supabase.from("steam_links")
-    .select("steam_id,persona_name,avatar_url,linked_at,last_synced_at,last_status")
+    .select("steam_id,persona_name,avatar_url,linked_at,last_synced_at,last_status,pause_after_days")
     .eq("user_id", userId).maybeSingle();
   if (error) throw error;
   return data as SteamLink | null;
@@ -49,7 +50,7 @@ export async function linkSteam(id: string) {
   const r = await post("/api/steam/link", { id });
   steamChanged();
   return r.ok
-    ? { error: null, summary: syncSummary(r.data?.logged ?? []) }
+    ? { error: null, summary: syncSummary(r.data?.logged ?? [], { paused: r.data?.paused, resumed: r.data?.resumed, pauseAfterDays: r.data?.pauseAfterDays, recent: true }) }
     : { error: (r.data?.message as string) ?? "Couldn't link Steam. Try again.", summary: null };
 }
 
@@ -60,7 +61,8 @@ export async function syncSteam(): Promise<{ summary: string | null; status: "ok
   if (r.status === 404) return { summary: null, status: "not_linked" };
   if (r.status === 403) return { summary: null, status: "private" };
   if (!r.ok) return { summary: null, status: "failed" };
-  return { summary: syncSummary(r.data?.logged ?? []), status: r.data?.status === "recent" ? "recent" : "ok" };
+  const summary = syncSummary(r.data?.logged ?? [], { paused: r.data?.paused, resumed: r.data?.resumed, pauseAfterDays: r.data?.pauseAfterDays });
+  return { summary, status: r.data?.status === "recent" ? "recent" : "ok" };
 }
 
 export async function unlinkSteam(userId: string): Promise<{ error: string | null }> {
@@ -162,4 +164,10 @@ export async function dismissSteamGame(userId: string, appid: string) {
   const { error } = await supabase.from("steam_playtime").update({ dismissed: true }).eq("user_id", userId).eq("appid", appid);
   steamChanged();
   return { error: error ? "Couldn't hide that game." : null };
+}
+
+export async function setPauseAfter(userId: string, days: 14 | 30 | null): Promise<{ error: string | null }> {
+  const { error } = await supabase.from("steam_links").update({ pause_after_days: days }).eq("user_id", userId);
+  steamChanged();
+  return { error: error ? "Couldn't save that setting. Try again." : null };
 }

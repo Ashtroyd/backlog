@@ -12,6 +12,7 @@ import {
   loadSteamImport,
   loadSteamLink,
   loadSteamSuggestions,
+  setPauseAfter,
   onSteamChange,
   onSteamOpen,
   openSteam,
@@ -84,6 +85,49 @@ export function SteamAutoSync() {
     return () => { clearTimeout(t); document.removeEventListener("visibilitychange", maybeSync); };
   }, [userId]);
   return null;
+}
+
+const PAUSE_OPTIONS: { value: 14 | 30 | null; label: string }[] = [
+  { value: null, label: "Off" },
+  { value: 14, label: "2 weeks" },
+  { value: 30, label: "1 month" },
+];
+
+/** How long a Steam game can sit unplayed in Playing before it moves to Paused. */
+function PauseSetting({ userId, value, disabled }: { userId: string; value: 14 | 30 | null; disabled: boolean }) {
+  const [saving, setSaving] = useState(false);
+  async function choose(days: 14 | 30 | null) {
+    if (days === value || saving) return;
+    setSaving(true);
+    const { error } = await setPauseAfter(userId, days);
+    setSaving(false);
+    if (error) toast("error", error);
+  }
+  return (
+    <div className="mt-5 rounded-xl bg-ivory p-4">
+      <p id="pause-label" className="text-subhead font-semibold text-ink">Pause games I stop playing</p>
+      <p className="mt-1 text-footnote text-muted">
+        A Steam game in Playing that you haven&rsquo;t played, or changed in Backlog, for this long moves to Paused.
+      </p>
+      <div role="radiogroup" aria-labelledby="pause-label" className="mt-3 inline-flex rounded-full bg-surface p-1">
+        {PAUSE_OPTIONS.map((o) => (
+          <button
+            key={o.label}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            onClick={() => choose(o.value)}
+            disabled={disabled || saving}
+            className={`min-h-9 rounded-full px-4 text-footnote font-medium transition-colors disabled:opacity-60 ${
+              value === o.value ? "bg-ink text-paper" : "text-body hover:bg-line"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 type ImportPlan = ReturnType<typeof planSteamImport>;
@@ -196,8 +240,9 @@ export function SteamSheet() {
     if (error) setError(error);
     else {
       setInput("");
-      toast("success", summary
-        ? `Steam linked. ${summary.replace(/^Steam: logged/, "Logged")} from the last two weeks.`
+      const rest = summary?.replace(/^Steam: /, "");
+      toast("success", rest
+        ? `Steam linked. ${rest[0].toUpperCase()}${rest.slice(1)}.`
         : "Steam linked. Your hours now match Steam.");
     }
   }
@@ -271,7 +316,7 @@ export function SteamSheet() {
             <ul className="mt-4 space-y-1.5 text-footnote text-body">
               <li>• Each time you open Backlog (every few hours at most), new playtime goes in your diary as a session.</li>
               <li>• Hours played on your games match your Steam totals, including games you added from elsewhere (matched by name).</li>
-              <li>• A game you start moves to Playing.</li>
+              <li>• A game you start (or come back to after a pause) moves to Playing.</li>
               <li>• Games you play that aren&rsquo;t in your library show up on Up Next to add.</li>
             </ul>
             {link.last_status === "private" && (
@@ -279,6 +324,7 @@ export function SteamSheet() {
                 In Steam, open Edit Profile → Privacy Settings and set &ldquo;Game details&rdquo; to Public, then sync again.
               </p>
             )}
+            {userId && <PauseSetting userId={userId} value={link.pause_after_days} disabled={!!busy} />}
             {userId && link.last_status !== "private" && <SteamImport userId={userId} disabled={!!busy} />}
             {error && <p role="alert" className="mt-3 text-footnote text-danger">{error}</p>}
             <button
