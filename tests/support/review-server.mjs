@@ -129,6 +129,7 @@ let failNext = false;
 let watchSessions = [];
 let diaryEntries = [];
 let episodeRatings = [];
+let goals = [];
 const writes = [];
 function json(res, data, code = 200) {
   res.writeHead(code, {
@@ -155,6 +156,7 @@ function matches(row, params) {
       return false;
     if (filter.startsWith("gte.") && !(String(row[key]) >= filter.slice(4))) return false;
     if (filter.startsWith("lte.") && !(String(row[key]) <= filter.slice(4))) return false;
+    if (filter.startsWith("lt.") && !(row[key] != null && String(row[key]) < filter.slice(3))) return false;
     if (
       filter.startsWith("in.(") &&
       !filter.slice(4, -1).split(",").includes(String(row[key]))
@@ -171,7 +173,52 @@ http
       failNext = true;
       return json(res, { ready: true });
     }
-    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries, episodeRatings });
+    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries, episodeRatings, goals });
+    if (url.pathname === "/__review/seed-year" && req.method === "POST") {
+      // A year with enough in it for Year in Backlog: finishes across months
+      // and types, a few game sessions and some episode nights.
+      // Last year, so specs that log things today can't change its numbers.
+      const year = new Date().getUTCFullYear() - 1;
+      const day = (m, d) => `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const finish = (id, m, d, extra) => Object.assign(items.find((i) => i.id === id), { status: "completed", completed_at: `${day(m, d)}T20:00:00+00:00`, ...extra });
+      finish("game-4", 1, 14, { genres: ["Adventure", "Mystery"] });
+      finish("game-1", 3, 2, { rating: 4, genres: ["Adventure"] });
+      const extra = [
+        ["year-film-1", "movie", "Night Train", 3, 9, 5, ["Drama"]],
+        ["year-film-2", "movie", "Paper Moons", 3, 21, 3.5, ["Drama", "Comedy"]],
+        ["year-anime-1", "anime", "Signal Bloom", 6, 30, 4.5, ["Mystery"]],
+      ];
+      for (const [id, media_type, title, m, d, rating, genres] of extra) {
+        if (!items.some((i) => i.id === id)) items.push({ ...base, id, external_id: id, media_type, title, status: "completed", rating, genres, cover_url: null, completed_at: `${day(m, d)}T20:00:00+00:00` });
+      }
+      for (const [i, [m, d, minutes]] of [[1, 10, 90], [1, 14, 120], [3, 2, 60]].entries()) {
+        diaryEntries.push({ id: `seed-entry-${i}`, item_id: "game-1", user_id: user.id, logged_on: day(m, d), minutes, rating: null, note: null, is_rewatch: false, finished: false, created_at: `${day(m, d)}T21:00:00Z` });
+      }
+      for (const [i, [m, d, n]] of [[1, 14, 3], [2, 2, 2]].entries()) {
+        watchSessions.push({ id: `seed-session-${i}`, item_id: "anime-1", user_id: user.id, watched_on: day(m, d), episodes: Array.from({ length: n }, (_, e) => ({ season: 1, episode: e + 1 })), is_rewatch: false, created_at: `${day(m, d)}T22:00:00Z` });
+      }
+      if (!goals.some((g) => g.year === year)) goals.push({ user_id: user.id, year, scope: "all", target: 12, updated_at: `${year}-01-01T00:00:00Z` });
+      return json(res, { year });
+    }
+    if (url.pathname === "/rest/v1/goals") {
+      if (req.method === "POST") {
+        const input = await body(req);
+        if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
+        for (const row of Array.isArray(input) ? input : [input]) {
+          const same = (g) => g.year === row.year && g.scope === row.scope;
+          goals = [...goals.filter((g) => !same(g)), { ...row, user_id: user.id }];
+        }
+        writes.push({ method: "UPSERT", table: "goals", input });
+        return json(res, null, 201);
+      }
+      const matched = goals.filter((row) => matches(row, url.searchParams));
+      if (req.method === "DELETE") {
+        goals = goals.filter((row) => !matched.includes(row));
+        writes.push({ method: "DELETE", table: "goals", scopes: matched.map((g) => g.scope) });
+        return json(res, null, 204);
+      }
+      return json(res, matched);
+    }
     if (url.pathname === "/rest/v1/episode_watch_sessions") {
       const rows = watchSessions.filter((row) => matches(row, url.searchParams)).sort((a, b) => b.created_at.localeCompare(a.created_at));
       return json(res, rows.slice(0, Number(url.searchParams.get("limit") ?? 20)));

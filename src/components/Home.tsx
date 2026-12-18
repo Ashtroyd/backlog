@@ -43,6 +43,7 @@ import { RecommendationModal } from "./friends/RecommendationModal";
 import { TopPicksPicker } from "./TopPicksPicker";
 import { TrendingSection } from "./TrendingSection";
 import { EditUpNextSheet } from "./EditUpNextSheet";
+import { GoalSheet, GoalsCard, useGoalYear } from "./Goals";
 import { SkeletonShelves } from "./AppSkeleton";
 import { readUserCache, writeUserCache } from "@/lib/boot-cache";
 import { useOnline } from "@/lib/use-online";
@@ -136,6 +137,8 @@ export default function Home() {
   const [watchTonightOpen, setWatchTonightOpen] = useState(false);
   const { session, profile, setProfile } = useAuth();
   const myId = session?.user?.id ?? null;
+  const goalYear = useGoalYear(myId);
+  const [goalsOpen, setGoalsOpen] = useState(false);
   const month = currentMonth();
 
   // Last visit's shelves draw straight away and are replaced as fresh data
@@ -541,7 +544,17 @@ export default function Home() {
         <Link href="/recap" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Monthly recap →</Link>
         <Link href="/diary" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Diary</Link>
         <button type="button" onClick={() => setWatchTonightOpen(true)} className="min-h-11 rounded-full bg-ivory px-5 text-subhead font-medium text-accent hover:bg-line">Watched tonight</button>
+        {goalYear.goals?.length === 0 && (
+          <button type="button" onClick={() => setGoalsOpen(true)} className="min-h-11 rounded-full bg-ivory px-5 text-subhead font-medium text-accent hover:bg-line">Set a {goalYear.year} goal</button>
+        )}
       </div>
+
+      {goalYear.goals && goalYear.goals.length > 0 && (
+        <GoalsCard goals={goalYear.goals} items={goalYear.items} year={goalYear.year} onEdit={() => setGoalsOpen(true)} />
+      )}
+      {goalsOpen && myId && goalYear.goals && (
+        <GoalSheet userId={myId} year={goalYear.year} goals={goalYear.goals} onClose={() => setGoalsOpen(false)} onSaved={goalYear.reload} />
+      )}
 
       {watchTonightOpen && <WatchTonightModal onClose={() => setWatchTonightOpen(false)} onSave={saveItem} />}
 

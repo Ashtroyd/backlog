@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/backlog-store";
 import { fetchFavorites, fetchUserItems, updateProfile } from "@/lib/social";
@@ -11,7 +12,6 @@ import { toast } from "@/lib/toast-bus";
 import { ProfileHero } from "./ProfileHero";
 import { FavouritesRow } from "./FavouritesRow";
 import { StatsPanel } from "./StatsPanel";
-import { YearInReviewModal } from "./YearInReviewModal";
 import { TopPicksMonthSection } from "./TopPicksMonthSection";
 
 export default function MyProfile() {
@@ -29,7 +29,6 @@ export default function MyProfile() {
   const [editingAbout, setEditingAbout] = useState(false);
   const [favorites, setFavorites] = useState<BacklogItem[]>([]);
   const [allItems, setAllItems] = useState<BacklogItem[]>([]);
-  const [yearInReviewOpen, setYearInReviewOpen] = useState(false);
 
   // Re-seed the fields whenever the saved profile changes.
   const [prevProfile, setPrevProfile] = useState<typeof profile>(null);
@@ -218,23 +217,16 @@ export default function MyProfile() {
             <h2 className="font-display text-xl font-bold text-ink">
               Your stats
             </h2>
-            <button
-              type="button"
-              onClick={() => setYearInReviewOpen(true)}
-              className="text-sm font-medium text-accent transition-colors hover:text-accent-hover"
+            <Link
+              href="/year"
+              className="flex min-h-11 items-center text-sm font-medium text-accent transition-colors hover:text-accent-hover"
             >
-              Year in review →
-            </button>
+              Your year in Backlog →
+            </Link>
           </div>
           <StatsPanel items={allItems} />
         </section>
       )}
-
-      <YearInReviewModal
-        open={yearInReviewOpen}
-        onClose={() => setYearInReviewOpen(false)}
-        items={allItems}
-      />
 
       <div className="mt-10">
         <TopPicksMonthSection userId={myId} />
