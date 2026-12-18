@@ -18,6 +18,7 @@ import { nextWatchEpisodes } from "@/lib/watch-history";
 import type { BacklogItem, ItemStatus } from "@/lib/types";
 import { Modal, SheetDragArea } from "./Modal";
 import { EpisodeTracker } from "./EpisodeTracker";
+import { EpisodeRatings } from "./EpisodeRatings";
 import { PopoverMenu, useMenu } from "./PopoverMenu";
 import { StarRating } from "./StarRating";
 import { Avatar } from "./Avatar";
@@ -917,6 +918,7 @@ export function DetailModal({
                 <>
                   <p className="mt-2 px-4 text-footnote text-muted">Log new watches below. Editing Total watched corrects your place without changing watch history.</p>
                   <EpisodeTracker key={item.id} item={item} disabled={saving || dirty} onTrack={trackEpisodes} />
+                  <EpisodeRatings key={`ratings-${item.id}`} item={item} />
                 </>
               )}
 

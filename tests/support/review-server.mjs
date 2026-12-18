@@ -128,6 +128,7 @@ let items = [
 let failNext = false;
 let watchSessions = [];
 let diaryEntries = [];
+let episodeRatings = [];
 const writes = [];
 function json(res, data, code = 200) {
   res.writeHead(code, {
@@ -170,7 +171,7 @@ http
       failNext = true;
       return json(res, { ready: true });
     }
-    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries });
+    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries, episodeRatings });
     if (url.pathname === "/rest/v1/episode_watch_sessions") {
       const rows = watchSessions.filter((row) => matches(row, url.searchParams)).sort((a, b) => b.created_at.localeCompare(a.created_at));
       return json(res, rows.slice(0, Number(url.searchParams.get("limit") ?? 20)));
@@ -183,6 +184,25 @@ http
         return json(res, null, 204);
       }
       return json(res, matched.sort((a, b) => b.logged_on.localeCompare(a.logged_on)));
+    }
+    if (url.pathname === "/rest/v1/episode_ratings") {
+      if (req.method === "POST") {
+        const input = await body(req);
+        if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
+        for (const row of Array.isArray(input) ? input : [input]) {
+          const same = (r) => r.item_id === row.item_id && r.kind === row.kind && r.key === row.key;
+          episodeRatings = [...episodeRatings.filter((r) => !same(r)), { ...row, user_id: user.id }];
+        }
+        writes.push({ method: "UPSERT", table: "episode_ratings", input });
+        return json(res, null, 201);
+      }
+      const matched = episodeRatings.filter((row) => matches(row, url.searchParams));
+      if (req.method === "DELETE") {
+        episodeRatings = episodeRatings.filter((row) => !matched.includes(row));
+        writes.push({ method: "DELETE", table: "episode_ratings" });
+        return json(res, null, 204);
+      }
+      return json(res, matched);
     }
     if (url.pathname === "/rest/v1/rpc/log_diary_entry") {
       const input = await body(req);
