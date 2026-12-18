@@ -27,6 +27,9 @@ type Anchor = {
   flipY: number;
   align: "left" | "right";
   below: number;
+  /** The button a pull-down hangs from, so a scroll that leaves it in place
+      (e.g. one the browser reports a frame after the click) keeps it open. */
+  el?: HTMLElement;
 };
 
 /**
@@ -47,6 +50,7 @@ export function useMenu() {
         flipY: r.top,
         align,
         below: 6,
+        el,
       });
     },
     [],
@@ -119,14 +123,27 @@ export function PopoverMenu({
       }
     };
     const onDismiss = () => onClose();
+    // Scrolling closes the menu only once its button has actually moved.
+    // Browsers deliver scroll events on the next frame, so the scroll that
+    // brought the button into view can arrive after the click opened the
+    // menu; closing on that would shut the menu the moment it appears.
+    const onScroll = () => {
+      const el = anchor.el;
+      if (el?.isConnected) {
+        const r = el.getBoundingClientRect();
+        const x = anchor.align === "right" ? r.right : r.left;
+        if (Math.abs(r.bottom - anchor.y) < 1 && Math.abs(x - anchor.x) < 1) return;
+      }
+      onClose();
+    };
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("resize", onDismiss);
-    window.addEventListener("scroll", onDismiss, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       cancelAnimationFrame(t);
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", onDismiss);
-      window.removeEventListener("scroll", onDismiss, true);
+      window.removeEventListener("scroll", onScroll, true);
       previous?.focus?.({ preventScroll: true });
     };
   }, [anchor, onClose]);
