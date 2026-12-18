@@ -116,9 +116,18 @@ let items = [
     title: "3DMark",
     status: "backlog",
   },
+  {
+    ...base,
+    id: "movie-1",
+    external_id: "6",
+    media_type: "movie",
+    title: "Review Film",
+    status: "backlog",
+  },
 ];
 let failNext = false;
 let watchSessions = [];
+let diaryEntries = [];
 const writes = [];
 function json(res, data, code = 200) {
   res.writeHead(code, {
@@ -143,6 +152,8 @@ function matches(row, params) {
       return false;
     if (filter.startsWith("neq.") && String(row[key]) === filter.slice(4))
       return false;
+    if (filter.startsWith("gte.") && !(String(row[key]) >= filter.slice(4))) return false;
+    if (filter.startsWith("lte.") && !(String(row[key]) <= filter.slice(4))) return false;
     if (
       filter.startsWith("in.(") &&
       !filter.slice(4, -1).split(",").includes(String(row[key]))
@@ -159,10 +170,40 @@ http
       failNext = true;
       return json(res, { ready: true });
     }
-    if (url.pathname === "/__review/state") return json(res, { items, writes });
+    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries });
     if (url.pathname === "/rest/v1/episode_watch_sessions") {
       const rows = watchSessions.filter((row) => matches(row, url.searchParams)).sort((a, b) => b.created_at.localeCompare(a.created_at));
       return json(res, rows.slice(0, Number(url.searchParams.get("limit") ?? 20)));
+    }
+    if (url.pathname === "/rest/v1/diary_entries") {
+      const matched = diaryEntries.filter((row) => matches(row, url.searchParams));
+      if (req.method === "DELETE") {
+        diaryEntries = diaryEntries.filter((row) => !matched.includes(row));
+        writes.push({ method: "DELETE", table: "diary_entries", ids: matched.map((row) => row.id) });
+        return json(res, null, 204);
+      }
+      return json(res, matched.sort((a, b) => b.logged_on.localeCompare(a.logged_on)));
+    }
+    if (url.pathname === "/rest/v1/rpc/log_diary_entry") {
+      const input = await body(req);
+      if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
+      const item = items.find((row) => row.id === input.p_item_id);
+      if (!item) return json(res, { message: "Title unavailable." }, 400);
+      if (diaryEntries.some((row) => row.id === input.p_request_id)) return json(res, item);
+      const rewatch = Boolean(input.p_rewatch), finished = Boolean(input.p_finished);
+      diaryEntries.push({ id: input.p_request_id, item_id: item.id, user_id: user.id, logged_on: input.p_logged_on,
+        minutes: input.p_minutes ?? null, rating: input.p_rating ?? null, note: input.p_note?.trim() || null,
+        is_rewatch: rewatch, finished, created_at: new Date().toISOString() });
+      if (input.p_minutes && item.media_type === "game") item.hours_played = Math.round(((item.hours_played ?? 0) + input.p_minutes / 60) * 10) / 10;
+      if (finished && !rewatch) {
+        if (item.status !== "completed") item.completed_at = `${input.p_logged_on}T12:00:00+00:00`;
+        item.status = "completed";
+      } else if (item.status === "backlog" && !rewatch) item.status = "in_progress";
+      if (!rewatch) item.started_at ??= input.p_logged_on;
+      if (input.p_rating != null) item.rating = input.p_rating;
+      item.updated_at = new Date().toISOString();
+      writes.push({ method: "RPC", input });
+      return json(res, item);
     }
     if (url.pathname === "/rest/v1/rpc/log_episode_watch" || url.pathname === "/rest/v1/rpc/undo_episode_watch") {
       const input = await body(req);

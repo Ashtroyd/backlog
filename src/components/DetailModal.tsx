@@ -23,8 +23,11 @@ import { StarRating } from "./StarRating";
 import { Avatar } from "./Avatar";
 import { CommentThread } from "./CommentThread";
 import { ShareToFriendModal } from "./ShareToFriendModal";
+import { LogSheet } from "./LogSheet";
+import type { DiaryInput } from "@/lib/diary";
 import { releaseBadge, STATUS_DOT } from "./ItemCard";
 import {
+  CalendarPlusIcon,
   ChevronRightIcon,
   EllipsisCircleIcon,
   EyeOffIcon,
@@ -143,6 +146,9 @@ export function DetailModal({
     null,
   );
   const [shareOpen, setShareOpen] = useState(false);
+  // Which title the Log sheet is open for; tied to the id so it can't
+  // reappear over a different title or after the sheet closes.
+  const [logFor, setLogFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [discardRequested, setDiscardRequested] = useState(false);
@@ -439,6 +445,29 @@ export function DetailModal({
     } finally { setSaving(false); }
   }
 
+  /** A Log sheet entry: saved through log_diary_entry, which can also move status, hours and rating. */
+  async function logEntry(input: DiaryInput) {
+    if (!item || saving) return { error: "Still saving. Try again in a moment." };
+    if (dirty) return { error: "Save your other edits before logging." };
+    setSaving(true);
+    try {
+      const result = await onUpdate(item.id, { log: input });
+      if (!result.error) {
+        const saved = (result.fields ?? {}) as Partial<BacklogItem>;
+        const next: Partial<BacklogItem> = {};
+        if (saved.status) { next.status = saved.status; setStatus(saved.status); }
+        if ("started_at" in saved) { next.started_at = saved.started_at ?? null; setStartedAt(saved.started_at ?? ""); }
+        if ("hours_played" in saved) { next.hours_played = saved.hours_played ?? null; setHours(saved.hours_played != null ? String(saved.hours_played) : ""); }
+        if ("rating" in saved) { next.rating = saved.rating ?? null; setRating(saved.rating ?? null); }
+        if ("completed_at" in saved) next.completed_at = saved.completed_at ?? null;
+        setSnapshot((prev) => (prev ? { ...prev, ...next } : prev));
+      }
+      return result;
+    } finally {
+      setSaving(false);
+    }
+  }
+
   /** +1 records a dated watch; decreasing the counter corrects your current place. */
   function stepEpisodes(delta: number) {
     const next = Math.max(0, (Number(episodes) || 0) + delta);
@@ -481,10 +510,13 @@ export function DetailModal({
   const verb = section.inProgressLabel;
   const episodeCount = Number(episodes) || 0;
 
-  type PrimaryKind = "start" | "episode" | "complete" | "rate" | "recommend";
+  type PrimaryKind = "start" | "episode" | "complete" | "rate" | "recommend" | "log";
+  const canLog = section.mediaType === "game" || section.mediaType === "movie";
   /** The one obvious next step for this title, like the TV app's Play/Resume. */
   const primary: { kind: PrimaryKind; label: string; detail?: string } | null =
-    status === "backlog"
+    section.mediaType === "movie" && status !== "completed"
+      ? { kind: "log", label: "Log Watch" }
+      : status === "backlog"
       ? { kind: "start", label: `Start ${verb}` }
       : status === "on_hold" || status === "dropped"
         ? { kind: "start", label: `Resume ${verb}` }
@@ -503,11 +535,20 @@ export function DetailModal({
             ? { kind: "rate", label: "Rate It" }
             : { kind: "recommend", label: "Recommend to a Friend" };
 
+  function openLog() {
+    if (dirty) {
+      setSaveError("Save or revert your edits before logging.");
+      return;
+    }
+    if (item) setLogFor(item.id);
+  }
+
   function runPrimary(kind: PrimaryKind) {
     if (kind === "start") chooseStatus("in_progress");
     else if (kind === "episode") stepEpisodes(1);
     else if (kind === "complete") chooseStatus("completed");
     else if (kind === "rate") scrollToRating();
+    else if (kind === "log") openLog();
     else setShareOpen(true);
   }
 
@@ -628,6 +669,16 @@ export function DetailModal({
                   <div className="flex min-h-12 flex-1 items-center justify-center rounded-xl bg-ivory text-subhead font-medium text-muted">
                     {statusText(status)}
                   </div>
+                )}
+                {canLog && primary?.kind !== "log" && (
+                  <button
+                    type="button"
+                    onClick={openLog}
+                    aria-label={section.mediaType === "game" ? "Log a session" : "Log a watch"}
+                    className="flex min-h-12 w-12 items-center justify-center rounded-xl bg-ivory text-accent transition-colors hover:bg-line"
+                  >
+                    <CalendarPlusIcon className="h-5 w-5" />
+                  </button>
                 )}
                 <button
                   type="button"
@@ -1034,6 +1085,9 @@ export function DetailModal({
         item={shareOpen ? current : null}
         onClose={() => setShareOpen(false)}
       />
+      {item && logFor === item.id && (
+        <LogSheet key={item.id} item={item} onClose={() => setLogFor(null)} onLog={logEntry} />
+      )}
     </>
   );
 }

@@ -539,6 +539,7 @@ export default function Home() {
         <button type="button" onClick={() => { setStartPickerMounted(true); setStartPickerOpen(true); }} className="min-h-11 rounded-full bg-accent px-5 text-subhead font-medium text-white transition-colors hover:bg-accent-hover">Help me choose</button>
         <p className="text-footnote text-muted">Something for the time and mood you’re in.</p>
         <Link href="/recap" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Monthly recap →</Link>
+        <Link href="/diary" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Diary</Link>
         <button type="button" onClick={() => setWatchTonightOpen(true)} className="min-h-11 rounded-full bg-ivory px-5 text-subhead font-medium text-accent hover:bg-line">Watched tonight</button>
       </div>
 
