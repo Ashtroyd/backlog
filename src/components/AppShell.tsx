@@ -28,6 +28,7 @@ import Nav from "./Nav";
 import { BottomNav } from "./BottomNav";
 import { Sidebar } from "./Sidebar";
 import { AccountSheet } from "./AccountSheet";
+import { SteamAutoSync, SteamSheet } from "./Steam";
 
 /**
  * Client-side gate: login screen when signed out, an onboarding step until a
@@ -147,6 +148,8 @@ export default function AppShell({
           />
           <Toaster />
           <WelcomeSheet />
+          <SteamSheet />
+          <SteamAutoSync />
           <CommandPalette />
           <KeyboardShortcuts />
         </NavContext.Provider>
