@@ -118,6 +118,14 @@ let items = [
   },
   {
     ...base,
+    id: "game-6",
+    external_id: "tt0000006",
+    media_type: "game",
+    title: "Hollow Knight",
+    status: "backlog",
+  },
+  {
+    ...base,
     id: "movie-1",
     external_id: "6",
     media_type: "movie",
@@ -141,6 +149,8 @@ const steamGames = [
   { appid: 5, name: "3DMark", playtime_forever: 0, rtime_last_played: 0 },
   { appid: 1145360, name: "Hades", playtime_forever: 600, rtime_last_played: daysAgo(2) },
   { appid: 620, name: "Portal 2", playtime_forever: 900, rtime_last_played: daysAgo(200) },
+  // In the library under an IMDb id: matched by title, with recent play.
+  { appid: 367520, name: "Hollow Knight™", playtime_forever: 1200, playtime_2weeks: 60, rtime_last_played: daysAgo(3) },
 ];
 const writes = [];
 function json(res, data, code = 200) {

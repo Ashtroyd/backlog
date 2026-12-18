@@ -1,3 +1,5 @@
+import { baseTitle } from "./game-title";
+
 /** A game in a Steam library, as GetOwnedGames reports it. */
 export type SteamGame = {
   appid: string;
@@ -6,6 +8,8 @@ export type SteamGame = {
   minutes: number;
   /** Unix seconds; 0 when never played. */
   lastPlayed: number;
+  /** Minutes in the last two weeks. */
+  recentMinutes: number;
 };
 
 /** The last total seen for a game (a row of steam_playtime). */
@@ -43,12 +47,41 @@ const toIso = (unix: number) => (unix > 0 ? new Date(unix * 1000).toISOString() 
 const roundHours = (minutes: number) => Math.round((minutes / 60) * 10) / 10;
 
 /**
+ * Pairs Steam games with library titles. A Steam id match wins; a title
+ * added from elsewhere (an IMDb id) matches by normalised name, but only
+ * when exactly one game on each side has that name.
+ */
+export function matchLibrary(games: Pick<SteamGame, "appid" | "name">[], library: SyncItem[]): Map<string, SyncItem> {
+  const matched = new Map<string, SyncItem>();
+  const used = new Set<string>();
+  const owned = new Set(games.map((g) => g.appid));
+  for (const item of library) {
+    if (!matched.has(item.external_id) && owned.has(item.external_id)) {
+      matched.set(item.external_id, item);
+      used.add(item.id);
+    }
+  }
+  const count = <T,>(list: T[], key: (t: T) => string) => {
+    const m = new Map<string, T[]>();
+    for (const t of list) m.set(key(t), [...(m.get(key(t)) ?? []), t]);
+    return m;
+  };
+  const freeItems = count(library.filter((i) => !used.has(i.id) && !/^\d+$/.test(i.external_id)), (i) => baseTitle(i.title));
+  const freeGames = count(games.filter((g) => !matched.has(g.appid)), (g) => baseTitle(g.name));
+  for (const [title, items] of freeItems) {
+    const candidates = freeGames.get(title);
+    if (title && items.length === 1 && candidates?.length === 1) matched.set(candidates[0].appid, items[0]);
+  }
+  return matched;
+}
+
+/**
  * Compares Steam's lifetime totals with the last ones seen. Each game played
  * since becomes a diary session on the day Steam says it was last played (a
  * long gap is split into day-sized entries on that date). The very first sync
- * only records the totals: logging a whole lifetime would swamp the diary.
- * Games not in the library are still tracked, so adding one later only logs
- * what comes after.
+ * records the totals and logs only the last two weeks, the one stretch of
+ * history Steam shares: a whole lifetime would swamp the diary. Games not in
+ * the library are still tracked, so adding one later only logs what comes after.
  */
 export function planSteamSync(
   games: SteamGame[],
@@ -57,8 +90,7 @@ export function planSteamSync(
   today: string,
 ): SyncPlan {
   const before = new Map(previous.map((row) => [row.appid, row]));
-  const byAppid = new Map<string, SyncItem>();
-  for (const item of library) if (!byAppid.has(item.external_id)) byAppid.set(item.external_id, item);
+  const byAppid = matchLibrary(games, library);
   const baseline = previous.length === 0;
   const plan: SyncPlan = { baseline, entries: [], hours: [], snapshot: [] };
 
@@ -71,18 +103,22 @@ export function planSteamSync(
     const item = byAppid.get(game.appid);
     if (!item) continue;
 
-    // A game first seen after the baseline counts from zero: it's new to the library.
-    const delta = baseline ? 0 : game.minutes - (old?.minutes ?? 0);
+    // First sync: the last two weeks. Later: everything since the last sync
+    // (a game first seen after the baseline counts from zero).
+    const delta = baseline
+      ? Math.min(game.recentMinutes, game.minutes)
+      : game.minutes - (old?.minutes ?? 0);
     if (delta > 0) {
       // Steam's last-played date, but never later than today (clock skew).
       const day = game.lastPlayed > 0 ? toDate(game.lastPlayed) : today;
       const loggedOn = day > today ? today : day;
+      const keyBase = baseline ? `${game.appid}:recent:${game.minutes}` : `${game.appid}:${game.minutes}`;
       for (let left = delta, part = 0; left > 0; left -= MAX_ENTRY_MINUTES, part++) {
         plan.entries.push({
           itemId: item.id,
           title: item.title,
           appid: game.appid,
-          key: `${game.appid}:${game.minutes}:${part}`,
+          key: `${keyBase}:${part}`,
           loggedOn,
           minutes: Math.min(left, MAX_ENTRY_MINUTES),
           replay: item.status === "completed",
@@ -97,17 +133,45 @@ export function planSteamSync(
   return plan;
 }
 
-/** "Playing on Steam": recently played, not in the library, not dismissed. */
+/** "Playing on Steam": recently played, not dismissed, not already in the library (by id or title). */
 export function steamSuggestions(
   rows: PlaytimeRow[],
-  libraryAppids: Set<string>,
+  library: Pick<SyncItem, "external_id" | "title">[],
   now = new Date(),
   days = 14,
 ): PlaytimeRow[] {
   const since = now.getTime() - days * 86_400_000;
+  const ids = new Set(library.map((i) => i.external_id));
+  const titles = new Set(library.map((i) => baseTitle(i.title)));
   return rows
-    .filter((r) => !r.dismissed && r.minutes > 0 && r.last_played && Date.parse(r.last_played) >= since && !libraryAppids.has(r.appid))
+    .filter((r) => !r.dismissed && r.minutes > 0 && r.last_played && Date.parse(r.last_played) >= since)
+    .filter((r) => !ids.has(r.appid) && !titles.has(baseTitle(r.name)))
     .sort((a, b) => b.last_played!.localeCompare(a.last_played!));
+}
+
+export type ImportStatus = "in_progress" | "on_hold" | "backlog";
+
+/**
+ * Owned Steam games that aren't in the library yet, with a starting status:
+ * played in the last month → Playing, played before → Paused, never → Backlog.
+ */
+export function planSteamImport(
+  rows: Pick<PlaytimeRow, "appid" | "name" | "minutes" | "last_played">[],
+  library: Pick<SyncItem, "external_id" | "title">[],
+  now = new Date(),
+): { appid: string; name: string; minutes: number; last_played: string | null; status: ImportStatus }[] {
+  const ids = new Set(library.map((i) => i.external_id));
+  const titles = new Set(library.map((i) => baseTitle(i.title)));
+  const recent = now.getTime() - 30 * 86_400_000;
+  return rows
+    .filter((r) => !ids.has(r.appid) && !titles.has(baseTitle(r.name)))
+    .map((r) => ({
+      ...r,
+      status: r.minutes <= 0 ? "backlog" as const
+        : r.last_played && Date.parse(r.last_played) >= recent ? "in_progress" as const
+        : "on_hold" as const,
+    }))
+    .sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
 }
 
 /** A short line for the toast after a sync. */

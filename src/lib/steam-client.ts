@@ -1,7 +1,7 @@
 "use client";
 
 import { supabase } from "./supabase";
-import { steamSuggestions, syncSummary, type PlaytimeRow } from "./steam-sync";
+import { planSteamImport, steamSuggestions, syncSummary, type PlaytimeRow } from "./steam-sync";
 
 export type SteamLink = {
   steam_id: string;
@@ -48,7 +48,9 @@ async function post(path: string, body: unknown = {}) {
 export async function linkSteam(id: string) {
   const r = await post("/api/steam/link", { id });
   steamChanged();
-  return r.ok ? { error: null } : { error: (r.data?.message as string) ?? "Couldn't link Steam. Try again." };
+  return r.ok
+    ? { error: null, summary: syncSummary(r.data?.logged ?? []) }
+    : { error: (r.data?.message as string) ?? "Couldn't link Steam. Try again.", summary: null };
 }
 
 /** Runs a sync; returns the toast line (or null) and whether the profile is private. */
@@ -71,15 +73,66 @@ export async function unlinkSteam(userId: string): Promise<{ error: string | nul
 /** Recently played Steam games that aren't in the library yet. */
 export async function loadSteamSuggestions(userId: string): Promise<PlaytimeRow[]> {
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
-  const [{ data: rows, error }, { data: games, error: itemsError }] = await Promise.all([
+  const [{ data: rows, error }, games] = await Promise.all([
     supabase.from("steam_playtime").select("appid,name,minutes,last_played,dismissed")
       .eq("user_id", userId).eq("dismissed", false).gte("last_played", since)
       .order("last_played", { ascending: false }).limit(50),
-    supabase.from("items").select("external_id").eq("user_id", userId).eq("media_type", "game"),
+    libraryGames(userId),
   ]);
-  if (error || itemsError) throw error ?? itemsError;
-  const inLibrary = new Set((games ?? []).map((g) => g.external_id as string));
-  return steamSuggestions((rows ?? []) as PlaytimeRow[], inLibrary);
+  if (error) throw error;
+  return steamSuggestions((rows ?? []) as PlaytimeRow[], games);
+}
+
+async function all<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await query(offset, offset + 999);
+    if (error) throw error;
+    rows.push(...((data ?? []) as T[]));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
+const libraryGames = (userId: string) =>
+  all<{ external_id: string; title: string }>((from, to) => supabase.from("items").select("id,external_id,title")
+    .eq("user_id", userId).eq("media_type", "game").order("id").range(from, to));
+
+/** Owned Steam games not in the library yet, from the totals saved at the last sync. */
+export async function loadSteamImport(userId: string) {
+  const [rows, games] = await Promise.all([
+    all<PlaytimeRow>((from, to) => supabase.from("steam_playtime").select("appid,name,minutes,last_played,dismissed")
+      .eq("user_id", userId).order("appid").range(from, to)),
+    libraryGames(userId),
+  ]);
+  return planSteamImport(rows, games);
+}
+
+/** Adds Steam games in one go (chunked), with hours and a starting status. */
+export async function importSteamGames(userId: string, games: ReturnType<typeof planSteamImport>): Promise<{ added: number; error: string | null }> {
+  const now = new Date().toISOString();
+  let added = 0;
+  for (let i = 0; i < games.length; i += 200) {
+    const rows = games.slice(i, i + 200).map((g) => ({
+      user_id: userId,
+      media_type: "game",
+      external_id: g.appid,
+      title: g.name,
+      cover_url: steamCover(g.appid),
+      release_year: null,
+      genres: [],
+      meta: {},
+      status: g.status,
+      hours_played: g.minutes > 0 ? Math.round((g.minutes / 60) * 10) / 10 : null,
+      started_at: g.status === "backlog" ? null : g.last_played?.slice(0, 10) ?? null,
+      created_at: now,
+      updated_at: now,
+    }));
+    const { error } = await supabase.from("items").upsert(rows, { onConflict: "user_id,media_type,external_id", ignoreDuplicates: true });
+    if (error) { steamChanged(); return { added, error: "Some games didn't import. Try again to add the rest." }; }
+    added += rows.length;
+  }
+  steamChanged();
+  return { added, error: null };
 }
 
 export const steamCover = (appid: string) =>

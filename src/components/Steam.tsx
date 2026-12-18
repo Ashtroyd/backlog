@@ -7,7 +7,9 @@ import {
   addSteamGame,
   AUTO_SYNC_AFTER_MS,
   dismissSteamGame,
+  importSteamGames,
   linkSteam,
+  loadSteamImport,
   loadSteamLink,
   loadSteamSuggestions,
   onSteamChange,
@@ -18,7 +20,7 @@ import {
   unlinkSteam,
   type SteamLink,
 } from "@/lib/steam-client";
-import type { PlaytimeRow } from "@/lib/steam-sync";
+import type { PlaytimeRow, planSteamImport } from "@/lib/steam-sync";
 import { formatMinutes } from "@/lib/diary";
 import { toast } from "@/lib/toast-bus";
 import { useConfirm } from "./ConfirmDialog";
@@ -84,6 +86,93 @@ export function SteamAutoSync() {
   return null;
 }
 
+type ImportPlan = ReturnType<typeof planSteamImport>;
+
+/**
+ * Bring owned Steam games into the library, with their hours: played in the
+ * last month → Playing, played before → Paused, never played → Backlog.
+ */
+function SteamImport({ userId, disabled }: { userId: string; disabled: boolean }) {
+  const [plan, setPlan] = useState<ImportPlan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function check() {
+    setBusy(true);
+    setError(null);
+    try { setPlan(await loadSteamImport(userId)); }
+    catch { setError("Couldn't read your Steam library. Try again."); }
+    setBusy(false);
+  }
+  async function run(games: ImportPlan) {
+    setBusy(true);
+    setError(null);
+    const { added, error } = await importSteamGames(userId, games);
+    setBusy(false);
+    if (error) setError(error);
+    else { toast("success", `Added ${added} ${added === 1 ? "game" : "games"} from Steam.`); setPlan(null); }
+  }
+
+  if (!plan) {
+    return (
+      <div className="mt-5 rounded-xl bg-ivory p-4">
+        <p className="text-subhead font-semibold text-ink">Import your Steam library</p>
+        <p className="mt-1 text-footnote text-muted">Add the games you own that aren&rsquo;t in Backlog yet, with your hours.</p>
+        {error && <p role="alert" className="mt-2 text-footnote text-danger">{error}</p>}
+        <button
+          type="button"
+          onClick={check}
+          disabled={busy || disabled}
+          className="mt-3 min-h-11 rounded-full bg-surface px-4 text-subhead font-medium text-accent hover:bg-line disabled:opacity-50"
+        >
+          {busy ? "Checking…" : "See What’s New"}
+        </button>
+      </div>
+    );
+  }
+
+  const played = plan.filter((g) => g.status !== "backlog");
+  const playing = plan.filter((g) => g.status === "in_progress").length;
+  const paused = played.length - playing;
+  const unplayed = plan.length - played.length;
+  return (
+    <div className="mt-5 rounded-xl bg-ivory p-4" role="group" aria-label="Import your Steam library">
+      <p className="text-subhead font-semibold text-ink">Import your Steam library</p>
+      {plan.length === 0 ? (
+        <p className="mt-1 text-footnote text-muted">Every game you own on Steam is already in Backlog.</p>
+      ) : (
+        <>
+          <p className="mt-1 text-footnote text-body">
+            {plan.length} {plan.length === 1 ? "game isn’t" : "games aren’t"} in Backlog yet: {playing} played this month (to Playing),{" "}
+            {paused} played before (to Paused), {unplayed} never played (to Backlog).
+          </p>
+          {error && <p role="alert" className="mt-2 text-footnote text-danger">{error}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {played.length > 0 && (
+              <button
+                type="button"
+                onClick={() => run(played)}
+                disabled={busy || disabled}
+                className="min-h-11 rounded-full bg-accent px-4 text-subhead font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+              >
+                {busy ? "Adding…" : `Add Played Games (${played.length})`}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => run(plan)}
+              disabled={busy || disabled}
+              className={`min-h-11 rounded-full px-4 text-subhead font-medium disabled:opacity-50 ${played.length ? "bg-surface text-accent hover:bg-line" : "bg-accent text-white hover:bg-accent-hover"}`}
+            >
+              {busy && !played.length ? "Adding…" : `Add All (${plan.length})`}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Link a Steam profile, see when it last synced, sync now, or unlink. */
 export function SteamSheet() {
   const { session } = useAuth();
@@ -102,10 +191,15 @@ export function SteamSheet() {
     if (!input.trim() || busy) return;
     setBusy("link");
     setError(null);
-    const { error } = await linkSteam(input).catch(() => ({ error: "Couldn't reach the server. Try again." }));
+    const { error, summary } = await linkSteam(input).catch(() => ({ error: "Couldn't reach the server. Try again.", summary: null }));
     setBusy(null);
     if (error) setError(error);
-    else { setInput(""); toast("success", "Steam linked. Playtime from now on will log itself."); }
+    else {
+      setInput("");
+      toast("success", summary
+        ? `Steam linked. ${summary.replace(/^Steam: logged/, "Logged")} from the last two weeks.`
+        : "Steam linked. Your hours now match Steam.");
+    }
   }
 
   async function syncNow() {
@@ -176,7 +270,8 @@ export function SteamSheet() {
             </div>
             <ul className="mt-4 space-y-1.5 text-footnote text-body">
               <li>• Each time you open Backlog (every few hours at most), new playtime goes in your diary as a session.</li>
-              <li>• Hours played on your games keep up with Steam, and a game you start moves to Playing.</li>
+              <li>• Hours played on your games match your Steam totals, including games you added from elsewhere (matched by name).</li>
+              <li>• A game you start moves to Playing.</li>
               <li>• Games you play that aren&rsquo;t in your library show up on Up Next to add.</li>
             </ul>
             {link.last_status === "private" && (
@@ -184,6 +279,7 @@ export function SteamSheet() {
                 In Steam, open Edit Profile → Privacy Settings and set &ldquo;Game details&rdquo; to Public, then sync again.
               </p>
             )}
+            {userId && link.last_status !== "private" && <SteamImport userId={userId} disabled={!!busy} />}
             {error && <p role="alert" className="mt-3 text-footnote text-danger">{error}</p>}
             <button
               type="button"
@@ -215,8 +311,9 @@ export function SteamSheet() {
               />
             </label>
             <p className="mt-3 text-footnote text-muted">
-              Your profile&rsquo;s &ldquo;Game details&rdquo; must be Public in Steam&rsquo;s privacy settings. The first
-              sync only notes your current totals; play after that is logged.
+              Your profile&rsquo;s &ldquo;Game details&rdquo; must be Public in Steam&rsquo;s privacy settings. Linking sets
+              your games&rsquo; hours to your Steam totals and logs your last two weeks of play (the only history Steam
+              shares); play after that is logged as it happens.
             </p>
             {error && <p role="alert" className="mt-3 text-footnote text-danger">{error}</p>}
             <button
