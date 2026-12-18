@@ -44,6 +44,7 @@ import { TopPicksPicker } from "./TopPicksPicker";
 import { TrendingSection } from "./TrendingSection";
 import { EditUpNextSheet } from "./EditUpNextSheet";
 import { GoalSheet, GoalsCard, useGoalYear } from "./Goals";
+import { SteamSuggestions } from "./Steam";
 import { SkeletonShelves } from "./AppSkeleton";
 import { readUserCache, writeUserCache } from "@/lib/boot-cache";
 import { useOnline } from "@/lib/use-online";
@@ -552,6 +553,7 @@ export default function Home() {
       {goalYear.goals && goalYear.goals.length > 0 && (
         <GoalsCard goals={goalYear.goals} items={goalYear.items} year={goalYear.year} onEdit={() => setGoalsOpen(true)} />
       )}
+      {myId && <SteamSuggestions userId={myId} />}
       {goalsOpen && myId && goalYear.goals && (
         <GoalSheet userId={myId} year={goalYear.year} goals={goalYear.goals} onClose={() => setGoalsOpen(false)} onSaved={goalYear.reload} />
       )}

@@ -130,6 +130,18 @@ let watchSessions = [];
 let diaryEntries = [];
 let episodeRatings = [];
 let goals = [];
+let steamLinks = [];
+let steamPlaytime = [];
+let steamPrivate = false;
+// A stand-in Steam library: one game in the review library and played
+// long ago, one waiting in the backlog, and two not in the library.
+const daysAgo = (n) => Math.floor(Date.now() / 1000) - n * 86400;
+const steamGames = [
+  { appid: 1, name: "Beast of Reincarnation", playtime_forever: 480, rtime_last_played: daysAgo(30) },
+  { appid: 5, name: "3DMark", playtime_forever: 0, rtime_last_played: 0 },
+  { appid: 1145360, name: "Hades", playtime_forever: 600, rtime_last_played: daysAgo(2) },
+  { appid: 620, name: "Portal 2", playtime_forever: 900, rtime_last_played: daysAgo(200) },
+];
 const writes = [];
 function json(res, data, code = 200) {
   res.writeHead(code, {
@@ -173,7 +185,63 @@ http
       failNext = true;
       return json(res, { ready: true });
     }
-    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries, episodeRatings, goals });
+    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries, episodeRatings, goals, steamLinks, steamPlaytime });
+    // Steam Web API stand-in (the app's server calls it with STEAM_API_BASE).
+    if (url.pathname === "/steam-api/ISteamUser/ResolveVanityURL/v0001/") {
+      return json(res, { response: url.searchParams.get("vanityurl") === "reviewer" ? { steamid: "76561197960287930", success: 1 } : { success: 42 } });
+    }
+    if (url.pathname === "/steam-api/IPlayerService/GetOwnedGames/v0001/") {
+      return json(res, { response: steamPrivate ? {} : { game_count: steamGames.length, games: steamGames } });
+    }
+    if (url.pathname === "/steam-api/ISteamUser/GetPlayerSummaries/v0002/") {
+      return json(res, { response: { players: [{ steamid: url.searchParams.get("steamids"), personaname: "Review Player" }] } });
+    }
+    if (url.pathname === "/__review/steam-play" && req.method === "POST") {
+      const { appid, minutes } = await body(req);
+      const game = steamGames.find((g) => String(g.appid) === String(appid));
+      game.playtime_forever += minutes;
+      game.rtime_last_played = Math.floor(Date.now() / 1000);
+      return json(res, game);
+    }
+    if (url.pathname === "/__review/steam-private" && req.method === "POST") {
+      steamPrivate = Boolean((await body(req)).private);
+      return json(res, { steamPrivate });
+    }
+    if (url.pathname === "/__review/steam-rewind" && req.method === "POST") {
+      // As if the last sync was four hours ago, so the app syncs again.
+      for (const link of steamLinks) link.last_synced_at = new Date(Date.now() - 4 * 3600_000).toISOString();
+      return json(res, { ok: true });
+    }
+    if (url.pathname === "/rest/v1/steam_links" || url.pathname === "/rest/v1/steam_playtime") {
+      const isLinks = url.pathname.endsWith("steam_links");
+      const table = isLinks ? steamLinks : steamPlaytime;
+      const key = (r) => isLinks ? r.user_id : `${r.user_id}:${r.appid}`;
+      const matched = table.filter((row) => matches(row, url.searchParams));
+      if (req.method === "POST") {
+        const input = await body(req);
+        for (const row of Array.isArray(input) ? input : [input]) {
+          const next = { dismissed: false, ...row, user_id: user.id };
+          const at = table.findIndex((r) => key(r) === key(next));
+          if (at >= 0) table[at] = { ...table[at], ...next };
+          else table.push(next);
+        }
+        writes.push({ method: "UPSERT", table: isLinks ? "steam_links" : "steam_playtime" });
+        return json(res, null, 201);
+      }
+      if (req.method === "PATCH") {
+        const patch = await body(req);
+        for (const row of matched) Object.assign(row, patch);
+        return json(res, null, 204);
+      }
+      if (req.method === "DELETE") {
+        if (isLinks) steamLinks = steamLinks.filter((r) => !matched.includes(r));
+        else steamPlaytime = steamPlaytime.filter((r) => !matched.includes(r));
+        return json(res, null, 204);
+      }
+      let rows = matched;
+      if (url.searchParams.get("order")?.startsWith("last_played.desc")) rows = [...rows].sort((a, b) => String(b.last_played).localeCompare(String(a.last_played)));
+      return json(res, rows);
+    }
     if (url.pathname === "/__review/seed-year" && req.method === "POST") {
       // A year with enough in it for Year in Backlog: finishes across months
       // and types, a few game sessions and some episode nights.
@@ -337,7 +405,7 @@ http
       }
       if (req.method === "POST") {
         const rows = await body(req);
-        items.push(...(Array.isArray(rows) ? rows : [rows]));
+        items.push(...(Array.isArray(rows) ? rows : [rows]).map((row) => ({ ...base, id: row.id ?? `added-${items.length}`, ...row })));
         writes.push({ method: "POST", rows });
         return json(res, rows, 201);
       }

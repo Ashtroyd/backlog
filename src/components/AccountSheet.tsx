@@ -6,6 +6,7 @@ import { exportBacklog, importBacklog, useAuth } from "@/lib/backlog-store";
 import { supabase } from "@/lib/supabase";
 import { openWelcome } from "@/lib/welcome-bus";
 import { openShortcuts } from "@/lib/shortcut-bus";
+import { openSteam } from "@/lib/steam-client";
 import { toast } from "@/lib/toast-bus";
 import { Avatar } from "./Avatar";
 import { useConfirm } from "./ConfirmDialog";
@@ -18,6 +19,7 @@ import {
   ChevronRightIcon,
   CompassIcon,
   DownloadIcon,
+  GamepadIcon,
   KeyboardIcon,
   UploadIcon,
   XIcon,
@@ -45,6 +47,11 @@ export function AccountSheet({
   function handleShortcuts() {
     onClose();
     setTimeout(() => openShortcuts(), 300);
+  }
+
+  function handleSteam() {
+    onClose();
+    setTimeout(() => openSteam(), 300);
   }
 
   function handleWelcome() {
@@ -155,6 +162,11 @@ export function AccountSheet({
           >
             <UploadIcon className="h-[18px] w-[18px] text-accent" />
             Import Backup
+          </button>
+          <button type="button" onClick={handleSteam} className={row}>
+            <GamepadIcon className="h-[18px] w-[18px] text-accent" />
+            <span className="flex-1">Steam Playtime Sync</span>
+            <ChevronRightIcon className="h-4 w-4 text-muted" />
           </button>
           <button type="button" onClick={handleWelcome} className={row}>
             <CompassIcon className="h-[18px] w-[18px] text-accent" />
