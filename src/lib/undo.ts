@@ -49,3 +49,46 @@ export function removeWithUndo({
     },
   });
 }
+
+/**
+ * A one-tap edit that saves now and offers Undo for a few seconds, for status
+ * moves and other quick changes made away from the detail sheet. `undo` is
+ * the patch that puts things back (see undoPatchFor); it's only sent if the
+ * person taps Undo.
+ */
+export async function saveWithUndo<P>({
+  message,
+  save,
+  patch,
+  undo,
+}: {
+  message: string;
+  save: (patch: P) => Promise<{ error: string | null }>;
+  patch: P;
+  undo: P;
+}): Promise<{ error: string | null }> {
+  let result: { error: string | null };
+  try {
+    result = await save(patch);
+  } catch {
+    result = { error: "Couldn't save that change." };
+  }
+  if (result.error) {
+    toast("error", "Couldn't save that change. Try again.");
+    return result;
+  }
+  toast("success", message, {
+    duration: UNDO_MS,
+    action: {
+      label: "Undo",
+      onAction: () => {
+        void save(undo)
+          .then((r) => {
+            if (r.error) toast("error", "Couldn't undo that. Change it from the title's page.");
+          })
+          .catch(() => toast("error", "Couldn't undo that. Change it from the title's page."));
+      },
+    },
+  });
+  return result;
+}

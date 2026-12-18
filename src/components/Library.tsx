@@ -31,13 +31,16 @@ import {
   PlusIcon,
   PlayIcon,
   SearchIcon,
+  ShuffleIcon,
   TrashIcon,
   UploadIcon,
 } from "./icons";
 import { SwipeRow, type SwipeAction } from "./SwipeRow";
 import { todayISODate } from "@/lib/format";
 import { PopoverMenu, useMenu } from "./PopoverMenu";
-import { removeWithUndo } from "@/lib/undo";
+import { removeWithUndo, saveWithUndo } from "@/lib/undo";
+import { surprisePick, undoPatchFor } from "@/lib/quick-edit";
+import { nextWatchEpisodes } from "@/lib/watch-history";
 
 /** Sections with a supported bulk-import source (Steam, MyAnimeList, Letterboxd). */
 const IMPORTABLE_MEDIA_TYPES = new Set(["game", "anime", "movie", "series"]);
@@ -194,15 +197,19 @@ export default function Library({
       },
     });
   }
-  /** One-swipe save from the list view; failures surface as a toast. */
-  async function quickSave(item: BacklogItem, patch: UpdatePatch, success?: string) {
-    try {
-      const result = await update(item.id, patch);
-      if (result.error) toast("error", "Couldn't save that change. Try again.");
-      else if (success) toast("success", success);
-    } catch {
-      toast("error", "Couldn't save that change. Try again.");
-    }
+  /** One-swipe save from the list view, with Undo; failures surface as a toast. */
+  async function quickSave(
+    item: BacklogItem,
+    patch: UpdatePatch,
+    message: string,
+    undo: UpdatePatch = undoPatchFor(item, patch),
+  ) {
+    await saveWithUndo({
+      message,
+      save: (p: UpdatePatch) => update(item.id, p),
+      patch,
+      undo,
+    });
   }
 
   /** The swipe-right action for a list row: whatever comes next for it. */
@@ -217,19 +224,30 @@ export default function Library({
           label: "+1 Ep",
           icon: <PlusIcon className="h-5 w-5" />,
           tone: "accent",
-          onAction: () =>
+          onAction: () => {
+            const requestId = crypto.randomUUID();
             void quickSave(
               item,
-              { progress: watched + 1 },
-              `${item.title}: episode ${watched + 1}`,
-            ),
+              {
+                watch: {
+                  requestId,
+                  watchedOn: todayISODate(),
+                  rewatch: false,
+                  episodes: nextWatchEpisodes(watched, 1, null, total ?? null),
+                },
+              },
+              `${item.title} · episode ${watched + 1}`,
+              { undoWatch: requestId },
+            );
+          },
         };
       }
       return {
         label: "Done",
         icon: <CheckIcon className="h-5 w-5" />,
         tone: "accent",
-        onAction: () => void quickSave(item, { status: "completed" }),
+        onAction: () =>
+          void quickSave(item, { status: "completed" }, `${item.title} · Completed`),
       };
     }
     if (item.status === "completed") return null;
@@ -238,10 +256,14 @@ export default function Library({
       icon: <PlayIcon className="h-5 w-5" />,
       tone: "accent",
       onAction: () =>
-        void quickSave(item, {
-          status: "in_progress",
-          ...(item.started_at ? {} : { started_at: todayISODate() }),
-        }),
+        void quickSave(
+          item,
+          {
+            status: "in_progress",
+            ...(item.started_at ? {} : { started_at: todayISODate() }),
+          },
+          `${item.title} · ${statusLabel("in_progress", section)}`,
+        ),
     };
   }
 
@@ -389,6 +411,17 @@ export default function Library({
         onClose={viewMenu.close}
         label="View options"
         sections={[
+          [
+            {
+              label: "Surprise Me",
+              icon: <ShuffleIcon className="h-[18px] w-[18px]" />,
+              disabled: visible.length === 0,
+              onSelect: () => {
+                const pick = surprisePick(visible);
+                if (pick) setSelectedId(pick.id);
+              },
+            },
+          ],
           SORTS.map((o) => ({
             label: o.label,
             checked: sort === o.value,

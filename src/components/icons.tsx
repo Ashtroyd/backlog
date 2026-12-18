@@ -380,3 +380,13 @@ export function KeyboardIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function ShuffleIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M3 7h3.5c2 0 3.2 1 4.3 2.8l2.4 4.4c1.1 1.8 2.3 2.8 4.3 2.8H21" />
+      <path d="M3 17h3.5c1.4 0 2.4-.5 3.2-1.4M14.3 8.4c.8-.9 1.8-1.4 3.2-1.4H21" />
+      <path d="m18 4 3 3-3 3M18 14l3 3-3 3" />
+    </svg>
+  );
+}

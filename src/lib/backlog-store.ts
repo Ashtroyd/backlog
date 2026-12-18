@@ -88,6 +88,8 @@ export type UpdatePatch = {
   watch?: WatchInput;
   undoWatch?: string;
   status?: ItemStatus;
+  /** Only with status: puts back the original finish date when undoing. */
+  completed_at?: string | null;
   rating?: number | null;
   review?: string | null;
   is_private?: boolean;
@@ -111,7 +113,9 @@ function normalizeUpdateFields(
   if (patch.status !== undefined) {
     fields.status = patch.status;
     fields.completed_at =
-      patch.status === "completed" ? (existing?.completed_at ?? now) : null;
+      patch.status === "completed"
+        ? (patch.completed_at ?? existing?.completed_at ?? now)
+        : null;
     // Once a title moves out of the backlog, the "out now" nudge is done.
     if (patch.status !== "backlog" && existing?.meta?._outNow) {
       const { _outNow: _dropped, ...rest } = existing.meta;
