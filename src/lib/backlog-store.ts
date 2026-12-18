@@ -12,6 +12,7 @@ import { supabase } from "./supabase";
 import { offlineGet, offlineSet } from "./offline-store";
 import { useOnline } from "./use-online";
 import type { WatchInput } from "./watch-history";
+import type { DiaryInput } from "./diary";
 import type {
   BacklogItem,
   ItemMeta,
@@ -87,6 +88,8 @@ export type UpdatePatch = {
   /** Atomic watch log + progress update; never combined with other edits. */
   watch?: WatchInput;
   undoWatch?: string;
+  /** A dated diary entry (Log sheet); like watch, never combined with other edits. */
+  log?: DiaryInput;
   status?: ItemStatus;
   /** Only with status: puts back the original finish date when undoing. */
   completed_at?: string | null;
@@ -551,6 +554,16 @@ export async function updateItemDirect(
         })
       : await supabase.rpc("undo_episode_watch", { p_item_id: item.id, p_session_id: patch.undoWatch });
     return { error: error?.message ?? (!data ? "Couldn't save this watch log." : null), fields: data ?? {} };
+  }
+  if (patch.log) {
+    if (Object.keys(patch).length !== 1) return { error: "Save other changes before logging.", fields: {} };
+    const log = patch.log;
+    const { data, error } = await supabase.rpc("log_diary_entry", {
+      p_request_id: log.requestId, p_item_id: item.id, p_logged_on: log.loggedOn,
+      p_minutes: log.minutes, p_rating: log.rating, p_note: log.note,
+      p_rewatch: log.rewatch, p_finished: log.finished,
+    });
+    return { error: error?.message ?? (!data ? "Couldn't save this log." : null), fields: data ?? {} };
   }
   const fields = normalizeUpdateFields(item, patch);
 

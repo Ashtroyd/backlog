@@ -6,7 +6,7 @@ import { Modal } from "./Modal";
 import { GripIcon } from "./icons";
 
 /** iOS-style switch. */
-function Switch({
+export function Switch({
   checked,
   onChange,
   label,

@@ -18,6 +18,7 @@ import {
   TvIcon,
   UpNextIcon,
   UsersIcon,
+  CalendarIcon,
 } from "./icons";
 
 const SECTION_ICONS = {
@@ -114,6 +115,7 @@ export function Sidebar() {
 
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4 pt-3">
         <Item href="/" label="Up Next" Icon={UpNextIcon} active={on("/")} />
+        <Item href="/diary" label="Diary" Icon={CalendarIcon} active={on("/diary")} />
 
         <Heading>Library</Heading>
         <div className="space-y-0.5">
