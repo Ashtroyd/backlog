@@ -34,7 +34,7 @@ export async function resolveSteamId(input: string): Promise<string | null> {
   return data?.response?.success === 1 ? String(data.response.steamid) : null;
 }
 
-type OwnedGame = { appid: number | string; name?: string; playtime_forever?: number; rtime_last_played?: number };
+type OwnedGame = { appid: number | string; name?: string; playtime_forever?: number; playtime_2weeks?: number; rtime_last_played?: number };
 
 /** Lifetime playtime for every game; `null` when the profile's game details are private. */
 export async function fetchOwnedGames(steamId: string): Promise<SteamGame[] | null> {
@@ -50,6 +50,7 @@ export async function fetchOwnedGames(steamId: string): Promise<SteamGame[] | nu
       name: String(g.name).slice(0, 300),
       minutes: Math.max(0, Math.round(g.playtime_forever ?? 0)),
       lastPlayed: Math.max(0, g.rtime_last_played ?? 0),
+      recentMinutes: Math.max(0, Math.round(g.playtime_2weeks ?? 0)),
     }));
 }
 
