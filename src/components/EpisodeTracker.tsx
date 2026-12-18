@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { formatDate, todayISODate } from "@/lib/format";
 import { episodeLabel, nextWatchEpisodes, type WatchEpisode, type WatchInput, type WatchSession } from "@/lib/watch-history";
 import type { BacklogItem } from "@/lib/types";
+import { useEpisodeCatalogue } from "@/lib/use-episode-catalogue";
 
 const inputClass = "min-h-11 rounded-lg border border-line bg-surface px-3 text-subhead text-ink focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -15,8 +16,7 @@ export function EpisodeTracker({ item, disabled, onTrack }: {
 }) {
   const { session } = useAuth();
   const userId = session?.user.id;
-  const [catalogue, setCatalogue] = useState<WatchEpisode[] | null>(null);
-  const [catalogueLoading, setCatalogueLoading] = useState(item.media_type === "series");
+  const { catalogue, loading: catalogueLoading } = useEpisodeCatalogue(item);
   const [sessions, setSessions] = useState<WatchSession[]>([]);
   const [historyState, setHistoryState] = useState<"loading" | "ready" | "error">("loading");
   const [revision, setRevision] = useState(0);
@@ -32,20 +32,6 @@ export function EpisodeTracker({ item, disabled, onTrack }: {
   const saving = useRef(false);
   const progress = item.progress ?? 0;
   const total = catalogue?.length || item.meta?.episodes || null;
-
-  useEffect(() => {
-    if (item.media_type !== "series") return;
-    const controller = new AbortController();
-    fetch(`/api/episodes/catalogue?type=series&id=${encodeURIComponent(item.external_id)}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Unavailable");
-        const result = await response.json();
-        if (!Array.isArray(result.episodes)) throw new Error("Invalid list");
-        if (!controller.signal.aborted) setCatalogue(result.episodes);
-      }).catch(() => { /* Number-only logging remains available when the source is unavailable. */ })
-      .finally(() => { if (!controller.signal.aborted) setCatalogueLoading(false); });
-    return () => controller.abort();
-  }, [item.media_type, item.external_id]);
 
   useEffect(() => {
     if (!userId) return;
