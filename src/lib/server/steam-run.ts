@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { planSteamSync, type PlaytimeRow, type SyncItem } from "../steam-sync";
+import { planSteamSync, type PauseAfterDays, type PlaytimeRow, type SyncItem } from "../steam-sync";
 import { entryId, fetchOwnedGames } from "./steam";
 
 const PAGE = 1000;
@@ -15,7 +15,7 @@ async function all<T>(query: (from: number, to: number) => PromiseLike<{ data: u
 }
 
 export type SyncResult =
-  | { status: "ok"; baseline: boolean; logged: { title: string; minutes: number }[]; games: number }
+  | { status: "ok"; baseline: boolean; logged: { title: string; minutes: number }[]; paused: string[]; resumed: string[]; pauseAfterDays: PauseAfterDays; games: number }
   | { status: "private" };
 
 /**
@@ -23,7 +23,9 @@ export type SyncResult =
  * seen, log the difference to the diary, lift hours, and store the new totals.
  * Runs entirely as the signed-in user (row level security applies).
  */
-export async function runSteamSync(db: SupabaseClient, userId: string, steamId: string, today: string): Promise<SyncResult> {
+export async function runSteamSync(
+  db: SupabaseClient, userId: string, steamId: string, today: string, pauseAfterDays: PauseAfterDays = null,
+): Promise<SyncResult> {
   const games = await fetchOwnedGames(steamId);
   const stamp = new Date().toISOString();
   if (!games) {
@@ -34,10 +36,10 @@ export async function runSteamSync(db: SupabaseClient, userId: string, steamId: 
   const [previous, library] = await Promise.all([
     all<PlaytimeRow>((from, to) => db.from("steam_playtime").select("appid,name,minutes,last_played,dismissed")
       .eq("user_id", userId).order("appid").range(from, to)),
-    all<SyncItem>((from, to) => db.from("items").select("id,external_id,title,status,hours_played")
+    all<SyncItem>((from, to) => db.from("items").select("id,external_id,title,status,hours_played,updated_at")
       .eq("user_id", userId).eq("media_type", "game").order("id").range(from, to)),
   ]);
-  const plan = planSteamSync(games, previous, library, today);
+  const plan = planSteamSync(games, previous, library, today, { pauseAfterDays });
 
   const logged: { title: string; minutes: number }[] = [];
   for (const entry of plan.entries) {
@@ -57,6 +59,15 @@ export async function runSteamSync(db: SupabaseClient, userId: string, steamId: 
     const { error } = await db.from("items").update({ hours_played: hours }).eq("id", itemId).eq("user_id", userId);
     if (error) throw new Error("hours_write_failed");
   }
+  // Status moves are guarded on the status they expect, so an edit made
+  // meanwhile wins.
+  for (const [moves, from, to] of [[plan.resume, "on_hold", "in_progress"], [plan.pause, "in_progress", "on_hold"]] as const) {
+    for (const { itemId } of moves) {
+      const { error } = await db.from("items").update({ status: to, updated_at: stamp })
+        .eq("id", itemId).eq("user_id", userId).eq("status", from);
+      if (error) throw new Error("status_write_failed");
+    }
+  }
   // Totals last, so a failure above leaves them to be logged next time.
   for (let i = 0; i < plan.snapshot.length; i += 500) {
     const rows = plan.snapshot.slice(i, i + 500).map((row) => ({ ...row, user_id: userId, updated_at: stamp }));
@@ -64,5 +75,8 @@ export async function runSteamSync(db: SupabaseClient, userId: string, steamId: 
     if (error) throw new Error("playtime_write_failed");
   }
   await db.from("steam_links").update({ last_synced_at: stamp, last_status: "ok" }).eq("user_id", userId);
-  return { status: "ok", baseline: plan.baseline, logged, games: games.length };
+  return {
+    status: "ok", baseline: plan.baseline, logged, games: games.length, pauseAfterDays,
+    paused: plan.pause.map((p) => p.title), resumed: plan.resume.map((r) => r.title),
+  };
 }

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 type Entry = { item_id: string; minutes: number; note: string | null; is_rewatch: boolean };
 
-test('link Steam, catch up two weeks, match by title, add and import games, auto-sync, handle private, unlink', async ({ page, request }) => {
+test('link Steam, catch up two weeks, match by title, add and import games, auto-sync, auto-pause, handle private, unlink', async ({ page, request }) => {
   test.skip(!test.info().config.metadata.isolatedWatchHistory, 'Run with tests/support/watch-history.config.ts and synthetic accounts.');
   const api = 'http://127.0.0.1:3101';
   const state = async () => (await (await request.get(`${api}/__review/state`)).json());
@@ -72,10 +72,36 @@ test('link Steam, catch up two weeks, match by title, add and import games, auto
   await sheet.getByRole('button', { name: 'See What’s New' }).click();
   await expect(importer).toContainText('Every game you own on Steam is already in Backlog.');
 
-  // Nothing new: a second sync logs nothing. Private profile: say how to fix it.
+  // Nothing new: a second sync logs nothing.
   await sheet.getByRole('button', { name: 'Sync Now' }).click();
   await expect(page.getByText('Up to date. Nothing new played.')).toBeVisible();
   expect(await steamEntries()).toHaveLength(3);
+
+  // Auto-pause: a Playing game idle for 20 days stays at "1 month", pauses at "2 weeks",
+  // and comes back to Playing when it's played again.
+  const pause = sheet.getByRole('radiogroup', { name: 'Pause games I stop playing' });
+  await expect(pause.getByRole('radio', { name: '1 month' })).toHaveAttribute('aria-checked', 'true');
+  await request.post(`${api}/__review/steam-idle`, { data: { appid: 1, itemId: 'game-1', days: 20 } });
+  await request.post(`${api}/__review/steam-rewind`);
+  await sheet.getByRole('button', { name: 'Sync Now' }).click();
+  // The rewind put the last sync 4 hours back; wait until this one lands.
+  await expect.poll(async () => Date.now() - Date.parse((await state()).steamLinks[0].last_synced_at)).toBeLessThan(60_000);
+  const beast = async () => (await state()).items.find((i: { id: string }) => i.id === 'game-1');
+  expect((await beast()).status).toBe('in_progress');
+  await pause.getByRole('radio', { name: '2 weeks' }).click();
+  await expect.poll(async () => (await state()).steamLinks[0].pause_after_days).toBe(14);
+  await request.post(`${api}/__review/steam-rewind`);
+  await sheet.getByRole('button', { name: 'Sync Now' }).click();
+  await expect(page.getByText('Steam: paused Beast of Reincarnation (not played in 2 weeks)')).toBeVisible();
+  expect((await beast()).status).toBe('on_hold');
+  await request.post(`${api}/__review/steam-play`, { data: { appid: 1, minutes: 20 } });
+  await request.post(`${api}/__review/steam-rewind`);
+  await sheet.getByRole('button', { name: 'Sync Now' }).click();
+  await expect(page.getByText('Steam: logged 20m of Beast of Reincarnation; Beast of Reincarnation back to Playing')).toBeVisible();
+  expect((await beast()).status).toBe('in_progress');
+  expect(await steamEntries()).toHaveLength(4);
+
+  // Private profile: say how to fix it.
   await request.post(`${api}/__review/steam-private`, { data: { private: true } });
   await request.post(`${api}/__review/steam-rewind`);
   await sheet.getByRole('button', { name: 'Sync Now' }).click();
@@ -87,5 +113,5 @@ test('link Steam, catch up two weeks, match by title, add and import games, auto
   await expect(sheet.getByRole('button', { name: 'Link Steam', exact: true })).toBeVisible();
   const after = await state();
   expect([after.steamLinks.length, after.steamPlaytime.length], JSON.stringify({ links: after.steamLinks, playtime: after.steamPlaytime.length })).toEqual([0, 0]);
-  expect(await steamEntries()).toHaveLength(3);
+  expect(await steamEntries()).toHaveLength(4);
 });
