@@ -53,9 +53,10 @@ Tokens are in `src/app/globals.css` (Apple-style roles, light and dark):
 `paper`, `surface`, `ivory`, `ink`, `body`, `muted`, `line`, `line-strong`,
 `accent` (+ `-hover`, `-soft`), `star`, `sage` (+ `-soft`), `danger`. Use them
 as Tailwind colours (`bg-surface`, `text-muted`, `border-line`) — never raw
-hex. Type scale is Apple's: `text-caption2`, `text-footnote`, `text-subhead`,
-`text-body`, `text-headline`, `text-title3`… (check `@theme` for the full
-list) — prefer these over `text-sm`/`text-[13px]`. Fonts: `font-sans`
+hex. Small text uses the Apple sizes in `@theme`: `text-caption2` (11px),
+`text-footnote` (13px), `text-subhead` (15px) — prefer them over `text-xs`/
+`text-[13px]`. Larger text uses Tailwind's `text-base`, `text-lg`, `text-3xl`….
+`text-body` is the body **colour**, not a size. Fonts: `font-sans`
 (default), `font-display` for big headings, `font-brand` (serif) for the
 wordmark and editorial moments. Radii in use: `rounded-full` (pills,
 avatars), `rounded-xl`/`rounded-2xl` (cards, sheets), `rounded-lg` (inputs).

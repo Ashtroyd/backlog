@@ -31,8 +31,8 @@ vocabulary". Don't restate them; check against them.
   — plain `bg-accent` + white text fails contrast in dark mode (3.5:1).
 - `star` is for star icons only, never text. `sage`/`accent` text should be
   `font-medium` or larger.
-- Text sizes from the Apple scale (`text-footnote`, `text-subhead`, …), not
-  `text-sm` or `text-[13px]`, in new code.
+- Small text uses `text-caption2`/`text-footnote`/`text-subhead`, not
+  `text-xs` or `text-[13px]`, in new code. `text-body` is a colour, not a size.
 - Spacing on the 4 px Tailwind scale; no arbitrary `p-[13px]` values.
 - Radii nest: a child's radius ≤ its parent's (sheet `rounded-2xl` →
   card `rounded-xl` → input `rounded-lg`).

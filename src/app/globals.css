@@ -156,3 +156,22 @@ html[data-session] .boot-signed-in {
 html[data-session] .boot-signed-out {
   display: none;
 }
+
+/* WCAG 2.4.11 Focus Not Obscured: when keyboard focus or an in-page link
+   scrolls something into view, keep it clear of the sticky phone header
+   and the floating bottom nav. Desktop has neither bar over the page. */
+html {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 640px) {
+  html {
+    scroll-padding-top: calc(5rem + env(safe-area-inset-top));
+    scroll-padding-bottom: 1rem;
+  }
+}
+@media (min-width: 1024px) {
+  html {
+    scroll-padding-top: 1rem;
+  }
+}
