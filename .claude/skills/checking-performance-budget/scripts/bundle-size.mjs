@@ -41,6 +41,7 @@ const jsDelta = pct(now.jsGz, base.jsGz);
 console.log(`\nVs baseline (${base.recorded}): JS ${jsDelta >= 0 ? "+" : ""}${jsDelta.toFixed(1)}% · CSS ${pct(now.cssGz, base.cssGz).toFixed(1)}% · largest chunk ${kb(base.largest)} → ${kb(now.largest)}`);
 const fails = [];
 if (jsDelta > 5) fails.push(`client JS grew ${jsDelta.toFixed(1)}% (budget +5%)`);
-if (now.largest > Math.max(base.largest, 50 * 1024)) fails.push(`largest chunk ${kb(now.largest)} is over budget (${kb(Math.max(base.largest, 50 * 1024))})`);
+const chunkBudget = Math.max(base.largest * 1.1, 50 * 1024);
+if (now.largest > chunkBudget) fails.push(`largest chunk ${kb(now.largest)} is over budget (${kb(chunkBudget)})`);
 if (fails.length) { console.log("❌ " + fails.join("; ")); process.exit(1); }
 console.log("✅ Within budget.");

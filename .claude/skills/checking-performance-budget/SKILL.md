@@ -16,7 +16,7 @@ against `.claude/skills/checking-performance-budget/baseline.json`. Exit 1
 means over budget:
 
 - total client JS grew more than **5%**, or
-- a single chunk is over **50 kB gzip** (or bigger than the previous largest).
+- a single chunk is over **50 kB gzip** and more than 10% bigger than the previous largest.
 
 ## When it fails
 

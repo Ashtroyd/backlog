@@ -72,6 +72,10 @@ rm -rf src/app/preview-scratch .next/dev .ui-audit
 
 ## Gotchas
 
+- Before auditing, make sure port 3300 is free (`curl -s localhost:3300` should
+  fail). A server left over from another repo, or the `next-server` child that
+  `next start` leaves behind, will answer instead and you'll audit the wrong
+  app. Stop leftovers with `pkill -f next-server`.
 - This repo pins its own `@playwright/test`, whose browser build may not be
   downloaded. The script then falls back to the container's preinstalled
   Chromium (`/opt/pw-browsers/chromium`, or `$UI_AUDIT_CHROMIUM`). Never run
