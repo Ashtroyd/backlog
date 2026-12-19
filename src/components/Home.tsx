@@ -1,10 +1,12 @@
 "use client";
-import { useEpisodes } from "@/lib/use-episodes";
+import { useEpisodesMany } from "@/lib/use-episodes";
+import { formatNextAir, splitUpNext } from "@/lib/up-next";
+import type { EpisodeAvailability } from "@/lib/episode-data";
 
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   fetchAllMyItems,
@@ -30,7 +32,8 @@ import {
 } from "@/lib/top-picks";
 import { SECTION_BY_MEDIA, SECTIONS, type Section } from "@/lib/sections";
 import { toast } from "@/lib/toast-bus";
-import { removeWithUndo } from "@/lib/undo";
+import { removeWithUndo, saveWithUndo } from "@/lib/undo";
+import { undoPatchFor } from "@/lib/quick-edit";
 import { todayISODate } from "@/lib/format";
 import { nextWatchEpisodes } from "@/lib/watch-history";
 import type { BacklogItem, Profile } from "@/lib/types";
@@ -51,6 +54,7 @@ import { useOnline } from "@/lib/use-online";
 import { ChevronRightIcon, PlusIcon } from "./icons";
 
 type FriendPicks = { profile: Profile; picks: TopPick[] };
+const NO_ITEMS: BacklogItem[] = [];
 const StartPicker = dynamic(() => import("./StartPicker"));
 const WatchTonightModal = dynamic(() => import("./WatchTonightModal").then((module) => module.WatchTonightModal));
 
@@ -79,6 +83,8 @@ const EMPTY_PROFILE: Profile = {
 /** Every shelf the homescreen can show, in the app's default order. */
 const DEFAULT_ORDER = [
   "continue",
+  "waiting",
+  "ended",
   "reviews",
   "friends",
   "picks",
@@ -94,6 +100,8 @@ function shelfCoverId(shelf: SectionKey, itemId: string) {
 
 const SHELF_LABELS: Record<SectionKey, string> = {
   continue: "Continue",
+  waiting: "Waiting",
+  ended: "Finished Airing",
   reviews: "Recent Reviews",
   friends: "From Your Friends",
   picks: "Top Picks",
@@ -120,8 +128,15 @@ function parseLayout(saved: string[] | null | undefined): {
     kept.push(key as SectionKey);
     if (isHidden) hidden.add(key as SectionKey);
   }
-  const missing = DEFAULT_ORDER.filter((k) => !kept.includes(k));
-  return { order: [...kept, ...missing], hidden };
+  // A shelf added since the layout was saved goes right after the shelf it
+  // follows by default (Waiting after Continue), not at the very bottom.
+  const order = [...kept];
+  DEFAULT_ORDER.forEach((key, i) => {
+    if (order.includes(key)) return;
+    const after = i > 0 ? order.indexOf(DEFAULT_ORDER[i - 1]) : -1;
+    order.splice(after + 1, 0, key);
+  });
+  return { order, hidden };
 }
 
 function serializeLayout(order: SectionKey[], hidden: Set<SectionKey>): string[] {
@@ -152,6 +167,12 @@ export default function Home() {
     cached?.continueItems ?? null,
   );
   const [reviews, setReviews] = useState<BacklogItem[] | null>(cached?.reviews ?? null);
+  // In-progress titles split by whether there's anything to watch yet.
+  const episodes = useEpisodesMany(continueItems ?? NO_ITEMS);
+  const upNext = useMemo(
+    () => splitUpNext(continueItems ?? NO_ITEMS, episodes),
+    [continueItems, episodes],
+  );
   const [recs, setRecs] = useState<Recommendation[] | null>(cached?.recs ?? null);
   const [openRec, setOpenRec] = useState<Recommendation | null>(null);
   const [picks, setPicks] = useState<TopPick[] | null>(cached?.picks ?? null);
@@ -233,7 +254,8 @@ export default function Home() {
     const result = await updateItemDirect(item, patch);
     if (!result.error) {
       patchLocalItem(item.id, result.fields as Partial<BacklogItem>);
-      if (patch.watch && result.fields.status === "in_progress") {
+      // Started (or put back) in progress: onto the front of the shelves.
+      if (result.fields.status === "in_progress") {
         setContinueItems((prev) => [
           { ...item, ...result.fields } as BacklogItem,
           ...(prev ?? []).filter((row) => row.id !== item.id),
@@ -287,7 +309,7 @@ export default function Home() {
   useEffect(() => {
     if (!myId || !online) return;
     // A failed shelf shows as empty rather than leaving placeholders up.
-    fetchContinueItems(myId)
+    fetchContinueItems(myId, 24)
       .then(setContinueItems)
       .catch(() => setContinueItems((prev) => prev ?? []));
     fetchRecentReviews(myId)
@@ -319,7 +341,11 @@ export default function Home() {
   function hasContent(key: SectionKey): boolean {
     switch (key) {
       case "continue":
-        return !!continueItems && continueItems.length > 0;
+        return upNext.continue.length > 0;
+      case "waiting":
+        return upNext.waiting.length > 0;
+      case "ended":
+        return upNext.ended.length > 0;
       case "reviews":
         return !!reviews && reviews.length > 0;
       case "friends":
@@ -344,15 +370,55 @@ export default function Home() {
   function renderSection(key: SectionKey): React.ReactNode {
     switch (key) {
       case "continue":
-        return continueItems && continueItems.length > 0 ? (
+        return upNext.continue.length > 0 ? (
           <HomeSection title="Continue">
             <Shelf>
-              {continueItems.map((item) => (
+              {upNext.continue.map((item) => (
                 <ContinueCard
                   key={item.id}
                   item={item}
+                  availability={episodes[item.id]}
                   onOpen={() => openItemModal(item, "continue")}
                   onSave={saveItem}
+                />
+              ))}
+            </Shelf>
+          </HomeSection>
+        ) : null;
+
+      case "waiting":
+        return upNext.waiting.length > 0 ? (
+          <HomeSection title="Waiting">
+            <Shelf>
+              {upNext.waiting.map((item) => (
+                <WaitingCard
+                  key={item.id}
+                  item={item}
+                  availability={episodes[item.id]}
+                  onOpen={() => openItemModal(item, "waiting")}
+                />
+              ))}
+            </Shelf>
+          </HomeSection>
+        ) : null;
+
+      case "ended":
+        return upNext.ended.length > 0 ? (
+          <HomeSection title="Finished Airing">
+            <Shelf>
+              {upNext.ended.map((item) => (
+                <EndedCard
+                  key={item.id}
+                  item={item}
+                  onOpen={() => openItemModal(item, "ended")}
+                  onComplete={() =>
+                    saveWithUndo({
+                      message: `${item.title} · Completed`,
+                      save: (p: UpdatePatch) => saveItem(item, p),
+                      patch: { status: "completed" },
+                      undo: undoPatchFor(item, { status: "completed" }),
+                    })
+                  }
                 />
               ))}
             </Shelf>
@@ -732,10 +798,12 @@ function ShelfCard({
 
 function ContinueCard({
   item,
+  availability,
   onOpen,
   onSave,
 }: {
   item: BacklogItem;
+  availability: EpisodeAvailability | null | undefined;
   onOpen: () => void;
   onSave: (
     item: BacklogItem,
@@ -747,7 +815,6 @@ function ContinueCard({
   const total =
     item.meta?.episodes && item.meta.episodes > 0 ? item.meta.episodes : null;
   const watched = item.progress ?? 0;
-  const availability = useEpisodes(item);
   const available = availability ? Math.max(0, availability.aired - watched) : 0;
   const label = episodic
     ? `${watched}${total ? ` / ${total}` : ""} episodes`
@@ -825,7 +892,7 @@ function ContinueCard({
           aria-label={
             caughtUp
               ? `${item.title}: caught up`
-              : `Add one episode watched for ${item.title}`
+              : `+1 episode watched for ${item.title}`
           }
           className="absolute right-2 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-60"
         >
@@ -834,6 +901,107 @@ function ContinueCard({
           </span>
         </button>
       )}
+    </div>
+  );
+}
+
+/** Caught up, more on the way: when the next episode lands. */
+function WaitingCard({
+  item,
+  availability,
+  onOpen,
+}: {
+  item: BacklogItem;
+  availability: EpisodeAvailability | null | undefined;
+  onOpen: () => void;
+}) {
+  const when = formatNextAir(availability?.nextAirAt ?? null);
+  const watched = item.progress ?? 0;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-64 shrink-0 snap-start items-center gap-3.5 rounded-xl border border-line bg-surface p-3 text-left transition-colors hover:border-line-strong"
+    >
+      <motion.div
+        layoutId={shelfCoverId("waiting", item.id)}
+        className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-ivory"
+      >
+        <CoverImage src={item.cover_url} title={item.title} sizes="64px" />
+      </motion.div>
+      <div className="min-w-0">
+        <p className="line-clamp-2 text-subhead font-medium leading-snug text-ink">
+          {item.title}
+        </p>
+        {when ? (
+          <>
+            <p className="mt-1.5 text-footnote text-muted">
+              Episode {watched + 1}
+            </p>
+            <p className="text-subhead font-semibold text-ink">{when}</p>
+          </>
+        ) : (
+          <>
+            <p className="mt-1.5 text-footnote text-muted">
+              Caught up · {watched} {watched === 1 ? "episode" : "episodes"}
+            </p>
+            <p className="text-subhead font-semibold text-ink">No date yet</p>
+          </>
+        )}
+      </div>
+    </button>
+  );
+}
+
+/** Caught up on a show that's over: nothing left but to call it done. */
+function EndedCard({
+  item,
+  onOpen,
+  onComplete,
+}: {
+  item: BacklogItem;
+  onOpen: () => void;
+  onComplete: () => Promise<{ error: string | null }>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const watched = item.progress ?? 0;
+  return (
+    <div className="relative flex w-64 shrink-0 snap-start items-center gap-3.5 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-line-strong">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Open ${item.title}`}
+        className="absolute inset-0 rounded-xl"
+      />
+      <motion.div
+        layoutId={shelfCoverId("ended", item.id)}
+        className="pointer-events-none relative h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-ivory"
+      >
+        <CoverImage src={item.cover_url} title={item.title} sizes="64px" />
+      </motion.div>
+      <div className="pointer-events-none min-w-0">
+        <p className="line-clamp-2 text-subhead font-medium leading-snug text-ink">
+          {item.title}
+        </p>
+        <p className="mt-1 text-footnote text-muted">
+          {watched === 1 ? "1 episode watched" : `All ${watched} episodes watched`}
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onComplete();
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className="pointer-events-auto relative mt-2 inline-flex min-h-11 items-center rounded-full bg-accent-fill px-3.5 text-footnote font-semibold text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-60"
+        >
+          {busy ? "Saving…" : "Mark completed"}
+        </button>
+      </div>
     </div>
   );
 }
