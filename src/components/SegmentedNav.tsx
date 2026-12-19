@@ -45,7 +45,7 @@ export function SegmentedNav({
             {s.label}
           </span>
           {!!s.badge && s.badge > 0 && (
-            <span className="relative flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-caption2 font-semibold text-white">
+            <span className="relative flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-fill px-1 text-caption2 font-semibold text-white">
               {s.badge > 9 ? "9+" : s.badge}
             </span>
           )}

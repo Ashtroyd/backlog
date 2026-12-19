@@ -150,7 +150,7 @@ function ActionButton({
       style={{ width }}
       className={`absolute inset-y-0 flex items-center overflow-hidden text-white ${
         side === "left" ? "left-0 justify-start" : "right-0 justify-end"
-      } ${action.tone === "danger" ? "bg-danger" : "bg-accent"}`}
+      } ${action.tone === "danger" ? "bg-danger" : "bg-accent-fill"}`}
     >
       <span className="flex w-[84px] shrink-0 flex-col items-center gap-1 text-caption2 font-semibold">
         {action.icon}

@@ -128,7 +128,7 @@ export function EpisodeTracker({ item, disabled, onTrack }: {
       {range && !validation && <p className="text-subhead text-ink">{range}{rewatch ? " · rewatch, keeps your current place" : ""}</p>}
       {validation && <p className="text-footnote text-muted">{validation}</p>}
       <button type="button" onClick={() => void log()} disabled={blocked || !!validation}
-        className="min-h-11 w-full rounded-lg bg-accent px-4 text-subhead font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50">
+        className="min-h-11 w-full rounded-lg bg-accent-fill px-4 text-subhead font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50">
         {busy ? "Saving…" : rewatch ? "Log rewatch" : `Log ${episodes.length || 1} ${episodes.length <= 1 ? "episode" : "episodes"}`}
       </button>
       {disabled && !busy && <p className="text-footnote text-muted">Save or discard your other edits before logging episodes.</p>}

@@ -48,7 +48,7 @@ function Item({
       aria-current={active ? "page" : undefined}
       className={`flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${
         active
-          ? "bg-accent font-medium text-white"
+          ? "bg-accent-fill font-medium text-white"
           : "text-ink hover:bg-line/60"
       }`}
     >

@@ -321,7 +321,7 @@ function RequestRow({
           type="button"
           onClick={accept}
           disabled={busy}
-          className="flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-footnote font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+          className="flex items-center gap-1.5 rounded-full bg-accent-fill px-3.5 py-1.5 text-footnote font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-60"
         >
           <CheckIcon className="h-3.5 w-3.5" /> Accept
         </button>

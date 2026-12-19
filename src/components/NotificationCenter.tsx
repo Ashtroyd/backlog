@@ -191,7 +191,7 @@ export function NotificationCenter({
       >
         <BellIcon className="h-[18px] w-[18px]" />
         {badge > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-caption2 font-semibold text-white">
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-fill px-1 text-caption2 font-semibold text-white">
             {badge > 9 ? "9+" : badge}
           </span>
         )}
@@ -270,7 +270,7 @@ export function NotificationCenter({
                             title="Accept"
                             disabled={busyId === c.friendshipId}
                             onClick={() => handleAccept(c)}
-                            className="relative flex h-8 w-8 items-center justify-center rounded-full after:absolute after:-inset-1.5 bg-accent text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+                            className="relative flex h-8 w-8 items-center justify-center rounded-full after:absolute after:-inset-1.5 bg-accent-fill text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-60"
                           >
                             <CheckIcon className="h-4 w-4" />
                           </button>
@@ -406,7 +406,7 @@ function TabButton({
     >
       {label}
       {count > 0 && (
-        <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-caption2 font-semibold text-white">
+        <span className="ml-1.5 rounded-full bg-accent-fill px-1.5 py-0.5 text-caption2 font-semibold text-white">
           {count}
         </span>
       )}

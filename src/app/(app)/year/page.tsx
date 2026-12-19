@@ -253,7 +253,7 @@ function Teaser({ story, current }: { story: YearStory; current: boolean }) {
       <p className="mt-1.5 text-footnote tabular-nums text-muted">{story.activity} of {UNLOCK_AT}</p>
       {current && (
         <div className="mt-5 flex flex-wrap gap-2">
-          <Link href="/diary" className="min-h-11 rounded-full bg-accent px-5 py-2.5 text-subhead font-medium text-white hover:bg-accent-hover">Open your diary</Link>
+          <Link href="/diary" className="min-h-11 rounded-full bg-accent-fill px-5 py-2.5 text-subhead font-medium text-white hover:bg-accent-fill-hover">Open your diary</Link>
           <Link href="/library" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Go to library</Link>
         </div>
       )}
@@ -283,7 +283,7 @@ function YearContent({ userId, year, onYears }: { userId: string; year: number; 
     return (
       <div role="status" className="rounded-2xl bg-surface p-6">
         <p className="text-subhead text-body">Your year couldn&rsquo;t load. Check your connection and try again.</p>
-        <button type="button" onClick={() => { setState({ data: null, error: false }); setAttempt((n) => n + 1); }} className="mt-4 min-h-11 rounded-full bg-accent px-5 text-white">
+        <button type="button" onClick={() => { setState({ data: null, error: false }); setAttempt((n) => n + 1); }} className="mt-4 min-h-11 rounded-full bg-accent-fill px-5 text-white">
           Retry
         </button>
       </div>

@@ -384,7 +384,7 @@ export default function Library({
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
+          className="flex min-h-11 items-center gap-1.5 rounded-full bg-accent-fill px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-fill-hover"
         >
           <PlusIcon className="h-4 w-4" />
           Add {section.singular}
@@ -565,7 +565,7 @@ export default function Library({
             type="button"
             onClick={applyBulkStatus}
             disabled={!checked.size || bulkBusy}
-            className="rounded-full bg-accent px-4 py-2 text-sm text-white disabled:opacity-50"
+            className="rounded-full bg-accent-fill px-4 py-2 text-sm text-white disabled:opacity-50"
           >
             {bulkBusy ? "Updating…" : "Apply status"}
           </button>
@@ -623,7 +623,7 @@ export default function Library({
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="mt-6 flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+              className="mt-6 flex items-center gap-1.5 rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover"
             >
               <PlusIcon className="h-4 w-4" />
               Add your first {section.singular}

@@ -35,7 +35,7 @@ export default function MessagesConversation({ username }: { username: string })
         </h1>
         <Link
           href="/messages"
-          className="mt-6 inline-block rounded-full bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+          className="mt-6 inline-block rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white hover:bg-accent-fill-hover"
         >
           Back to messages
         </Link>

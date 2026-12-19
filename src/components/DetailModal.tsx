@@ -657,7 +657,7 @@ export function DetailModal({
                   <button
                     type="button"
                     onClick={() => runPrimary(primary.kind)}
-                    className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-subhead font-semibold text-white transition-colors hover:bg-accent-hover"
+                    className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent-fill px-4 text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover"
                   >
                     {primary.label}
                     {primary.detail && (
@@ -1073,7 +1073,7 @@ export function DetailModal({
                   <button
                     type="button"
                     onClick={handleSave}
-                    className="min-h-11 rounded-xl bg-accent px-5 text-subhead font-semibold text-white transition-colors hover:bg-accent-hover"
+                    className="min-h-11 rounded-xl bg-accent-fill px-5 text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover"
                   >
                     {saving ? "Saving…" : "Save"}
                   </button>

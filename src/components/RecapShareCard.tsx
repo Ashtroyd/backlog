@@ -65,7 +65,7 @@ export function RecapShareCard({ data, variant }: { data: RecapCardData; variant
 
   return <section aria-label="Shareable recap card" className="space-y-3">
     <canvas ref={canvasRef} width={1080} height={1350} role="img" aria-label={`${data.month}: ${data.count} ${data.countLabel}. ${data.detail}. ${data.highlights.map(line => line.title + ", " + line.detail).join(". ")}`} className="h-auto w-full rounded-2xl border border-line" />
-    <button type="button" disabled={pending} onClick={download} className={variant === "album" ? "btn btn-primary w-full" : "min-h-11 w-full rounded-full bg-accent px-5 py-2.5 text-subhead font-medium text-white disabled:opacity-60"}>{pending ? "Preparing card…" : "Download card"}</button>
+    <button type="button" disabled={pending} onClick={download} className={variant === "album" ? "btn btn-primary w-full" : "min-h-11 w-full rounded-full bg-accent-fill px-5 py-2.5 text-subhead font-medium text-white disabled:opacity-60"}>{pending ? "Preparing card…" : "Download card"}</button>
     <p className="text-xs text-muted">Save the PNG to share wherever you like. Notes and friends’ names are never included{variant === "backlog" ? "; private titles are excluded too." : "."}</p>
     {error && <p role="status" className="text-sm text-accent">{error}</p>}
   </section>;

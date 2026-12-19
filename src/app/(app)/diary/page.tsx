@@ -168,7 +168,7 @@ function MonthContent({ userId, month }: { userId: string; month: string }) {
         <button
           type="button"
           onClick={() => { setState({ data: null, error: false }); setAttempt((n) => n + 1); }}
-          className="mt-4 min-h-11 rounded-full bg-accent px-5 text-subhead font-semibold text-white"
+          className="mt-4 min-h-11 rounded-full bg-accent-fill px-5 text-subhead font-semibold text-white"
         >
           Retry
         </button>

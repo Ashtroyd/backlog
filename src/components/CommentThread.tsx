@@ -152,7 +152,7 @@ export function CommentThread({
           type="button"
           onClick={post}
           disabled={posting || !body.trim()}
-          className="flex h-[42px] shrink-0 items-center rounded-xl bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+          className="flex h-[42px] shrink-0 items-center rounded-xl bg-accent-fill px-4 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
         >
           {posting ? <SpinnerIcon className="h-4 w-4 animate-spin" /> : "Post"}
         </button>

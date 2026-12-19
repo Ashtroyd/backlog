@@ -190,7 +190,7 @@ export function AuthScreen() {
               <button
                 type="submit"
                 disabled={pending}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-subhead font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent-fill px-4 py-2.5 text-subhead font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-60"
               >
                 {pending && <SpinnerIcon className="h-4 w-4 animate-spin" />}
                 {mode === "login" ? "Log in" : "Sign up"}
@@ -205,7 +205,7 @@ export function AuthScreen() {
                 <button
                   type="button"
                   onClick={() => switchMode("signup")}
-                  className="font-medium text-accent hover:text-accent-hover"
+                  className="-my-2 inline-block py-2 font-medium text-accent hover:text-accent-hover"
                 >
                   Create an account
                 </button>
@@ -216,7 +216,7 @@ export function AuthScreen() {
                 <button
                   type="button"
                   onClick={() => switchMode("login")}
-                  className="font-medium text-accent hover:text-accent-hover"
+                  className="-my-2 inline-block py-2 font-medium text-accent hover:text-accent-hover"
                 >
                   Log in
                 </button>

@@ -96,7 +96,7 @@ export default function FriendProfile({ username }: { username: string }) {
         </p>
         <Link
           href="/friends"
-          className="mt-6 inline-block rounded-full bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+          className="mt-6 inline-block rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white hover:bg-accent-fill-hover"
         >
           Back to friends
         </Link>
@@ -133,7 +133,7 @@ export default function FriendProfile({ username }: { username: string }) {
                   type="button"
                   disabled={busy}
                   onClick={() => act(() => sendFriendRequest(myId!, profile.id))}
-                  className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+                  className="flex items-center gap-1.5 rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-60"
                 >
                   <UserPlusIcon className="h-4 w-4" /> Add friend
                 </button>
@@ -153,7 +153,7 @@ export default function FriendProfile({ username }: { username: string }) {
                   type="button"
                   disabled={busy}
                   onClick={() => act(() => acceptRequest(friendshipId!))}
-                  className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+                  className="rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-60"
                 >
                   Accept request
                 </button>
