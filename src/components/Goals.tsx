@@ -219,7 +219,7 @@ export function GoalSheet({
         <button
           type="submit"
           disabled={saving || invalid}
-          className="mt-5 min-h-12 w-full rounded-xl bg-accent text-subhead font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+          className="mt-5 min-h-12 w-full rounded-xl bg-accent-fill text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save Goals"}
         </button>

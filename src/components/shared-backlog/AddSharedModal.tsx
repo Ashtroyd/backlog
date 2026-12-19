@@ -222,7 +222,7 @@ export function AddSharedModal({
                         className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
                           shared
                             ? "bg-sage-soft text-sage"
-                            : "bg-accent text-white hover:bg-accent-hover"
+                            : "bg-accent-fill text-white hover:bg-accent-fill-hover"
                         }`}
                       >
                         {busyId === f.profile.id ? (

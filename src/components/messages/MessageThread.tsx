@@ -128,7 +128,7 @@ export function MessageThread({ friend }: { friend: Profile }) {
                   <div
                     className={`max-w-[78%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-subhead leading-relaxed ${
                       mine
-                        ? "rounded-br-sm bg-accent text-white"
+                        ? "rounded-br-sm bg-accent-fill text-white"
                         : "rounded-bl-sm bg-ivory text-ink"
                     }`}
                   >
@@ -176,7 +176,7 @@ export function MessageThread({ friend }: { friend: Profile }) {
           onClick={() => send()}
           disabled={sending || !text.trim()}
           aria-label="Send message"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-fill text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
         >
           {sending ? (
             <SpinnerIcon className="h-4 w-4 animate-spin" />

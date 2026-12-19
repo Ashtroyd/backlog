@@ -164,7 +164,7 @@ export function RecommendationModal({
             className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors disabled:opacity-80 ${
               done
                 ? "bg-sage-soft text-sage"
-                : "bg-accent text-white hover:bg-accent-hover"
+                : "bg-accent-fill text-white hover:bg-accent-fill-hover"
             }`}
           >
             {done ? (

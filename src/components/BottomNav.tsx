@@ -143,7 +143,7 @@ export function BottomNav() {
             <span className="relative">
               <Icon className="h-[22px] w-[22px]" />
               {!!badge && (
-                <span className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-caption2 font-semibold leading-none text-white">
+                <span className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-fill px-1 text-caption2 font-semibold leading-none text-white">
                   {badge > 9 ? "9+" : badge}
                 </span>
               )}

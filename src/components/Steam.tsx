@@ -197,7 +197,7 @@ function SteamImport({ userId, disabled }: { userId: string; disabled: boolean }
                 type="button"
                 onClick={() => run(played)}
                 disabled={busy || disabled}
-                className="min-h-11 rounded-full bg-accent px-4 text-subhead font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+                className="min-h-11 rounded-full bg-accent-fill px-4 text-subhead font-medium text-white hover:bg-accent-fill-hover disabled:opacity-50"
               >
                 {busy ? "Adding…" : `Add Played Games (${played.length})`}
               </button>
@@ -206,7 +206,7 @@ function SteamImport({ userId, disabled }: { userId: string; disabled: boolean }
               type="button"
               onClick={() => run(plan)}
               disabled={busy || disabled}
-              className={`min-h-11 rounded-full px-4 text-subhead font-medium disabled:opacity-50 ${played.length ? "bg-surface text-accent hover:bg-line" : "bg-accent text-white hover:bg-accent-hover"}`}
+              className={`min-h-11 rounded-full px-4 text-subhead font-medium disabled:opacity-50 ${played.length ? "bg-surface text-accent hover:bg-line" : "bg-accent-fill text-white hover:bg-accent-fill-hover"}`}
             >
               {busy && !played.length ? "Adding…" : `Add All (${plan.length})`}
             </button>
@@ -331,7 +331,7 @@ export function SteamSheet() {
               type="button"
               onClick={syncNow}
               disabled={!!busy}
-              className="mt-5 min-h-12 w-full rounded-xl bg-accent text-subhead font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+              className="mt-5 min-h-12 w-full rounded-xl bg-accent-fill text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
             >
               {busy === "sync" ? "Syncing…" : "Sync Now"}
             </button>
@@ -365,7 +365,7 @@ export function SteamSheet() {
             <button
               type="submit"
               disabled={!!busy || !input.trim()}
-              className="mt-5 min-h-12 w-full rounded-xl bg-accent text-subhead font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+              className="mt-5 min-h-12 w-full rounded-xl bg-accent-fill text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
             >
               {busy === "link" ? "Linking…" : "Link Steam"}
             </button>

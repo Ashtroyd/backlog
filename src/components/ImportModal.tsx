@@ -696,7 +696,7 @@ export function ImportModal({
                   type="button"
                   onClick={fetchSteam}
                   disabled={loading || !steamId.trim()}
-                  className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                  className="shrink-0 rounded-xl bg-accent-fill px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
                 >
                   {loading ? (
                     <SpinnerIcon className="h-4 w-4 animate-spin" />
@@ -725,7 +725,7 @@ export function ImportModal({
                   type="button"
                   onClick={source === "mal" ? fetchMal : fetchAniList}
                   disabled={loading || !username.trim()}
-                  className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                  className="shrink-0 rounded-xl bg-accent-fill px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
                 >
                   {loading ? (
                     <SpinnerIcon className="h-4 w-4 animate-spin" />
@@ -923,7 +923,7 @@ export function ImportModal({
                       aria-label={`Import ${r.title}`}
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                         isChecked
-                          ? "border-accent bg-accent text-white"
+                          ? "border-accent bg-accent-fill text-white"
                           : "border-line"
                       } ${disabled ? "opacity-40" : ""}`}
                     >
@@ -972,7 +972,7 @@ export function ImportModal({
                 type="button"
                 onClick={handleImport}
                 disabled={importing || selectedCount === 0}
-                className="rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                className="rounded-full bg-accent-fill px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
               >
                 {importing ? "Importing…" : `Import ${selectedCount}`}
               </button>

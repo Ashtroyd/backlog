@@ -139,7 +139,7 @@ export function TrendingDetailModal({
             onClick={handleAdd}
             disabled={adding || alreadyAdded}
             className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors disabled:opacity-80 ${
-              alreadyAdded ? "bg-sage-soft text-sage" : "bg-accent text-white hover:bg-accent-hover"
+              alreadyAdded ? "bg-sage-soft text-sage" : "bg-accent-fill text-white hover:bg-accent-fill-hover"
             }`}
           >
             {alreadyAdded ? (

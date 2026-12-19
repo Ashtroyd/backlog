@@ -66,7 +66,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 onClick={() => settle(true)}
                 className={`rounded-full px-5 py-2.5 text-sm font-medium text-white transition-colors ${
                   options.danger
-                    ? "bg-accent hover:bg-accent-hover"
+                    ? "bg-accent-fill hover:bg-accent-fill-hover"
                     : "bg-ink hover:opacity-90"
                 }`}
               >

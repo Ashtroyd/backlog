@@ -19,7 +19,7 @@ function MonthContent({userId,month}:{userId:string;month:string}) {
     return()=>{alive=false;};
   },[userId,month,attempt]);
   if(state.loading)return <p role="status" className="py-10 text-muted">Loading your month…</p>;
-  if(state.error)return <div role="status" className="rounded-2xl bg-surface p-6"><p>Your recap couldn’t load. Check your connection and try again.</p><button type="button" onClick={()=>{setState({items:[],loading:true,error:false});setAttempt(n=>n+1);}} className="mt-4 min-h-11 rounded-full bg-accent px-5 text-white">Retry</button></div>;
+  if(state.error)return <div role="status" className="rounded-2xl bg-surface p-6"><p>Your recap couldn’t load. Check your connection and try again.</p><button type="button" onClick={()=>{setState({items:[],loading:true,error:false});setAttempt(n=>n+1);}} className="mt-4 min-h-11 rounded-full bg-accent-fill px-5 text-white">Retry</button></div>;
   const recap=buildMonthlyRecap(state.items,month), safe=buildMonthlyRecap(state.items,month,true);
   const card={month:recapLabel(month),count:safe.completed.length,countLabel:safe.completed.length===1?"title finished":"titles finished",detail:Object.entries(safe.byType).filter(([,count])=>count).map(([type,count])=>`${count} ${count===1&&type!=="series"?labels[type as keyof typeof labels].toLowerCase().replace(/s$/,""):labels[type as keyof typeof labels].toLowerCase()}`).join(" · ")||"No non-private completions recorded",highlights:safe.highlights.map(item=>({title:item.title,detail:`${labels[item.media_type]}${item.rating!=null?` · ${item.rating}/5`:""}${item.is_favorite?" · Favourite":""}`}))};
   return <div className="grid items-start gap-8 lg:grid-cols-[1fr_320px]">

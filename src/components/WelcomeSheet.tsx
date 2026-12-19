@@ -61,7 +61,7 @@ export function WelcomeSheet() {
           <button
             type="button"
             onClick={close}
-            className="mx-auto flex min-h-[3.25rem] w-full max-w-sm items-center justify-center rounded-2xl bg-accent text-base font-semibold text-white transition-colors hover:bg-accent-hover"
+            className="mx-auto flex min-h-[3.25rem] w-full max-w-sm items-center justify-center rounded-2xl bg-accent-fill text-base font-semibold text-white transition-colors hover:bg-accent-fill-hover"
           >
             Continue
           </button>

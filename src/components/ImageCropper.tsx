@@ -288,7 +288,7 @@ export function ImageCropper({
             type="button"
             onClick={apply}
             disabled={!img || busy || Boolean(error)}
-            className="flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+            className="flex items-center gap-2 rounded-full bg-accent-fill px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
           >
             {busy && <SpinnerIcon className="h-4 w-4 animate-spin" />}
             Apply

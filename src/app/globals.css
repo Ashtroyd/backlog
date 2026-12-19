@@ -17,6 +17,9 @@
   --accent: #c94a17;
   --accent-hover: #b0400f;
   --accent-soft: #fdebe2;
+  /* Filled buttons with white text (≥ 4.5:1 in both themes). */
+  --accent-fill: #c94a17;
+  --accent-fill-hover: #b0400f;
   --star: #ff9500;
   --sage: #1f7a35;
   --sage-soft: #e3f5e8;
@@ -37,6 +40,8 @@
   --accent: #e5602a;
   --accent-hover: #f07443;
   --accent-soft: #3a1e10;
+  --accent-fill: #bf4d1c;
+  --accent-fill-hover: #a9431a;
   --star: #ff9f0a;
   --sage: #30d158;
   --sage-soft: #0f2e18;
@@ -55,6 +60,8 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fill-hover: var(--accent-fill-hover);
   --color-star: var(--star);
   --color-sage: var(--sage);
   --color-sage-soft: var(--sage-soft);
