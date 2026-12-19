@@ -13,6 +13,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { Modal } from "./Modal";
 import { ThemeToggle } from "./ThemeToggle";
 import { EpisodeNotificationSettings } from "./EpisodeNotificationSettings";
+import { EmailSettings } from "./EmailSettings";
 import { disableBackgroundPush } from "@/lib/push-subscription";
 import { episodeNotificationsKey } from "@/lib/use-episodes";
 import {
@@ -148,6 +149,7 @@ export function AccountSheet({
           <ThemeToggle variant="row" />
         </div>
         <EpisodeNotificationSettings />
+        <EmailSettings />
         <div className="mt-4 divide-y divide-line overflow-hidden rounded-xl bg-ivory/60"><Link href="/diary" onClick={onClose} className={row}><span className="flex-1">Diary</span><ChevronRightIcon className="h-4 w-4 text-muted" /></Link><Link href="/recap" onClick={onClose} className={row}><span className="flex-1">Monthly recap</span><ChevronRightIcon className="h-4 w-4 text-muted" /></Link><Link href="/year" onClick={onClose} className={row}><span className="flex-1">Your year in Backlog</span><ChevronRightIcon className="h-4 w-4 text-muted" /></Link></div>
 
         <div className="mt-4 divide-y divide-line overflow-hidden rounded-xl bg-ivory/60">

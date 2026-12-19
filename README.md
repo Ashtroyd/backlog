@@ -110,6 +110,35 @@ CRON_SECRET=…                    # any long random string; Vercel Cron sends i
 allow one run a day). Without these variables the toggle keeps checking only
 while the app is open.
 
+### Email: year in review (optional)
+
+Email is off until these Vercel environment variables exist. The
+[`20261219120000_email_prefs.sql`](supabase/migrations/20261219120000_email_prefs.sql)
+migration adds per-user preferences and a send log.
+
+1. Use a domain whose DNS you control (a subdomain like `mail.example.com` is
+   best). Add it in [Resend](https://resend.com) and create the DNS records it
+   lists (SPF, DKIM, and a DMARC record such as `v=DMARC1; p=none`).
+2. Set in Vercel (Production):
+
+```bash
+RESEND_API_KEY=…                      # server only
+MAIL_FROM="Backlog <hello@mail.example.com>"
+SITE_URL=https://backlog-liart.vercel.app   # optional; this is the default
+EMAIL_SIGNING_SECRET=…                # optional; signs unsubscribe links (falls back to CRON_SECRET)
+SUPABASE_SERVICE_ROLE_KEY=… and CRON_SECRET=…   # already set for episode alerts
+```
+
+3. Redeploy, then use **Account → Year in review email → Email me a preview**.
+4. Recommended: in Supabase → Authentication → SMTP Settings, use Resend's
+   SMTP (`smtp.resend.com`, port 465, user `resend`, the API key as password)
+   so sign-in emails stop hitting Supabase's 2-an-hour limit.
+
+`/api/cron/email` runs daily at 09:00 UTC. From 1 to 7 January it sends each
+user with at least 10 things logged a recap of the year before, once
+(guarded by `email_sends`), at most 80 a day to stay inside Resend's free
+100/day. Every email has a one-click unsubscribe link and header.
+
 ## Deploying to Vercel
 
 Push the repo to GitHub and import it in Vercel, setting

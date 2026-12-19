@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+
+const noSubscribe = () => () => {};
 import { useAuth } from "@/lib/backlog-store";
 import { supabase } from "@/lib/supabase";
 import { loadYear } from "@/lib/year-data";
@@ -297,7 +299,13 @@ function YearContent({ userId, year, onYears }: { userId: string; year: number; 
 export default function YearPage() {
   const { session } = useAuth();
   const thisYear = new Date().getUTCFullYear();
-  const [year, setYear] = useState(thisYear);
+  // Links from the year-in-review email open a given year: /year?y=2026.
+  const urlYear = useSyncExternalStore(noSubscribe, () => {
+    const y = Number(new URLSearchParams(window.location.search).get("y"));
+    return Number.isInteger(y) && y >= 2000 && y <= thisYear ? y : null;
+  }, () => null);
+  const [picked, setYear] = useState<number | null>(null);
+  const year = picked ?? urlYear ?? thisYear;
   const [years, setYears] = useState<number[]>([thisYear]);
 
   return (
