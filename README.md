@@ -126,7 +126,8 @@ RESEND_API_KEY=…                      # server only
 MAIL_FROM="Backlog <hello@mail.example.com>"
 SITE_URL=https://backlog-liart.vercel.app   # optional; this is the default
 EMAIL_SIGNING_SECRET=…                # optional; signs unsubscribe links (falls back to CRON_SECRET)
-SUPABASE_SERVICE_ROLE_KEY=… and CRON_SECRET=…   # already set for episode alerts
+SUPABASE_SERVICE_ROLE_KEY=…           # server only; reads users' emails and years
+CRON_SECRET=…                         # any long random string; Vercel Cron sends it
 ```
 
 3. Redeploy, then use **Account → Year in review email → Email me a preview**.
