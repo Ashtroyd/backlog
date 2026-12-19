@@ -75,8 +75,13 @@ for (const scheme of schemes) for (const width of widths) {
       const targets = await page.evaluate(() => {
         const out = [];
         for (const el of document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=switch],[role=checkbox],[role=tab]")) {
-          const r = el.getBoundingClientRect();
+          let r = el.getBoundingClientRect();
           if (!r.width || !r.height) continue;
+          // A checkbox or radio is hit through its <label> too; measure the larger of the two.
+          if (el.tagName === "INPUT" && /^(checkbox|radio)$/.test(el.type) && el.labels?.length) {
+            const lr = el.labels[0].getBoundingClientRect();
+            if (Math.min(lr.width, lr.height) > Math.min(r.width, r.height)) r = lr;
+          }
           const inlineLink = el.tagName === "A" && el.closest("p") !== null;
           const name = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("name") || el.tagName).trim().replace(/\s+/g, " ").slice(0, 40);
           out.push({ label: `${el.tagName.toLowerCase()} "${name}" ${Math.round(r.width)}×${Math.round(r.height)}`, min: Math.min(r.width, r.height), inlineLink });
