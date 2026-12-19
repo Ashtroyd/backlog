@@ -99,10 +99,24 @@ test("both providers failing remains an error, not zero aired episodes", async (
 
 test("TV availability still uses TVMaze", async () => {
   const result = await fetchEpisodeAvailability("series", "1", async (url) => {
-    assert.equal(url, "https://api.tvmaze.com/shows/1/episodes");
-    return response([{ airstamp: "2020-01-01T12:00:00Z" }]);
+    assert.equal(url, "https://api.tvmaze.com/shows/1?embed=episodes");
+    return response({ status: "Running", _embedded: { episodes: [{ airstamp: "2020-01-01T12:00:00Z" }] } });
   });
   assert.equal(result.source, "tvmaze"); assert.equal(result.availability.aired, 1);
+  assert.equal(result.availability.ended, false);
+});
+
+test("TVMaze status Ended marks the show as over", async () => {
+  const result = await fetchEpisodeAvailability("series", "2", async () =>
+    response({ status: "Ended", _embedded: { episodes: [{ airstamp: "2020-01-01T12:00:00Z" }] } }));
+  assert.equal(result.availability.ended, true);
+});
+
+test("TVMaze without a status leaves ended unknown, and bad payloads fail", async () => {
+  const result = await fetchEpisodeAvailability("series", "3", async () =>
+    response({ _embedded: { episodes: [{ airstamp: "2020-01-01T12:00:00Z" }] } }));
+  assert.equal("ended" in result.availability, false);
+  await assert.rejects(fetchEpisodeAvailability("series", "4", async () => response([{ airstamp: "2020-01-01T12:00:00Z" }])));
 });
 
 test("route rejects invalid IDs and Kitsu IDs for TV", async () => {
