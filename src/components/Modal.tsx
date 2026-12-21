@@ -125,23 +125,25 @@ export function Modal({
   }, [open, onClose]);
 
   // Move focus into the dialog on open (unless a consumer's autoFocus
-  // already landed it there), and restore it to whatever triggered the
-  // dialog once it closes.
+  // already landed it there). `asSheet` matters: on phones the desktop panel
+  // mounts first and is swapped for the sheet, which drops focus and label.
   useEffect(() => {
-    if (open) {
-      const panel = panelRef.current;
-      if (panel && !panel.contains(document.activeElement)) {
-        // Sheets land focus on the sheet itself (announced as the dialog, no
-        // focus ring on a button the user didn't choose); Tab moves inward.
-        const firstFocusable = sheet
-          ? null
-          : panel.querySelector<HTMLElement>(FOCUSABLE);
-        (firstFocusable ?? panel).focus({ preventScroll: true });
-      }
-    } else {
-      returnFocus?.focus?.();
+    if (!open) return;
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) {
+      // Sheets land focus on the sheet itself (announced as the dialog, no
+      // focus ring on a button the user didn't choose); Tab moves inward.
+      const firstFocusable = sheet
+        ? null
+        : panel.querySelector<HTMLElement>(FOCUSABLE);
+      (firstFocusable ?? panel).focus({ preventScroll: true });
     }
-  }, [open, sheet, returnFocus]);
+  }, [open, sheet, asSheet]);
+
+  // Restore focus to whatever triggered the dialog once it closes.
+  useEffect(() => {
+    if (!open) returnFocus?.focus?.();
+  }, [open, returnFocus]);
 
   // Label the dialog with whatever heading the content renders, so a screen
   // reader announces more than just "dialog".
@@ -151,7 +153,7 @@ export function Modal({
     if (!heading) return;
     if (!heading.id) heading.id = generatedId;
     setLabelledBy(heading.id);
-  }, [open, generatedId]);
+  }, [open, asSheet, generatedId]);
 
   if (asSheet) {
     return (
