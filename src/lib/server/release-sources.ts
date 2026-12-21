@@ -32,9 +32,12 @@ function release(type: MediaType, externalId: string, fields: Partial<Release>):
 const isDay = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
 
+/** The window's end only limits weekly episodes: a film, game or new season dated next autumn still counts. */
 function inWindow(r: Release, w: Window): boolean {
-  if (r.at) { const t = Date.parse(r.at); return t >= w.from && t <= w.to; }
-  if (r.date) { const t = Date.parse(r.date); return t >= w.from - DAY && t <= w.to; }
+  // Sources hold the odd typo ("2208"), so nothing is believed past five years.
+  const to = r.type === "movie" || r.type === "game" || r.premiere ? w.from + 5 * 365 * DAY : w.to;
+  if (r.at) { const t = Date.parse(r.at); return t >= w.from && t <= to; }
+  if (r.date) { const t = Date.parse(r.date); return t >= w.from - DAY && t <= to; }
   return r.vague != null;
 }
 

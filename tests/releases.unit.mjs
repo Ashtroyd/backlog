@@ -134,6 +134,17 @@ test("rough film dates that have gone by are dropped", async () => {
   assert.deepEqual(out.releases.map((r) => r.vague), ["2026", "December 2026"]);
 });
 
+test("one-off releases are kept however far off; weekly episodes stop after six months", async () => {
+  const film = (id, date) => ({ id: { value: id }, date: { value: `${date}T00:00:00Z` }, precision: { value: "11" } });
+  const films = await fetchReleases("movie", ["tt11111", "tt22222", "tt33333"], async () =>
+    response({ results: { bindings: [film("tt11111", "2027-12-17"), film("tt22222", "2208-02-17"), film("tt33333", "2020-01-01")] } }), NOW);
+  assert.deepEqual(films.releases.map((r) => r.date), ["2027-12-17"], "typos and long-past films are dropped");
+  const show = await fetchReleases("series", ["1"], async () => response({ _embedded: {
+    episodes: [["2027-01-08", 1, 2], ["2027-09-10", 1, 30], ["2027-10-01", 2, 1]].map(([airdate, season, number]) => ({ season, number, airdate, airtime: "" })), seasons: [],
+  } }), NOW);
+  assert.deepEqual(show.releases.map((r) => [r.season, r.episode]), [[1, 2], [2, 1]]);
+});
+
 test("a whole season on one day is one entry; the same show twice in a week is two", () => {
   const { days } = buildCalendar(
     [1, 2, 3].map((n) => rel("series", "1", { date: "2027-01-10", season: 2, episode: n, premiere: n === 1, finale: n === 3 }))

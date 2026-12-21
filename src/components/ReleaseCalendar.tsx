@@ -157,6 +157,10 @@ function MonthView({ days, today }: { days: CalendarDay[]; today: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const inMonth = days.filter((d) => d.date.startsWith(month));
   const shown = selected ? inMonth.filter((d) => d.date === selected) : inMonth;
+  // At least a few months ahead, and as far as the last dated release.
+  const ahead = shiftMonth(thisMonth, MONTHS_AHEAD);
+  const furthest = days.at(-1)?.date.slice(0, 7) ?? ahead;
+  const lastMonth = furthest > ahead ? furthest : ahead;
   const go = (by: number) => { setMonth((m) => shiftMonth(m, by)); setSelected(null); };
   const arrow = "flex h-11 w-11 items-center justify-center rounded-full text-accent hover:bg-ivory disabled:opacity-30";
   return (
@@ -166,7 +170,7 @@ function MonthView({ days, today }: { days: CalendarDay[]; today: string }) {
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <p className="min-w-40 text-center font-display text-xl font-bold text-ink" aria-live="polite">{recapLabel(month)}</p>
-        <button type="button" onClick={() => go(1)} disabled={month >= shiftMonth(thisMonth, MONTHS_AHEAD)} aria-label="Next month" className={arrow}>
+        <button type="button" onClick={() => go(1)} disabled={month >= lastMonth} aria-label="Next month" className={arrow}>
           <ChevronRightIcon className="h-5 w-5" />
         </button>
       </div>
