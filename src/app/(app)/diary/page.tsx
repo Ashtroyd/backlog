@@ -8,91 +8,22 @@ import { currentRecapMonth, recapLabel } from "@/lib/recap-month";
 import {
   buildDiaryMonth,
   DIARY_VERB,
-  monthRange,
   shiftMonth,
-  type DiaryDay,
   type DiaryEvent,
 } from "@/lib/diary";
 import { deleteDiaryEntry, loadDiaryMonth } from "@/lib/diary-data";
 import { toast } from "@/lib/toast-bus";
 import { CoverImage } from "@/components/CoverImage";
+import { MonthGrid } from "@/components/MonthGrid";
 import { StarRating } from "@/components/StarRating";
 import { ChevronLeftIcon, ChevronRightIcon, TrashIcon } from "@/components/icons";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const TYPE_LABEL = { game: "Game", movie: "Film", series: "Series", anime: "Anime" } as const;
 
 function dayLabel(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
     weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
   });
-}
-
-/** Month grid, Monday first: a cover thumbnail per day that has activity. */
-function MonthGrid({
-  month,
-  days,
-  selected,
-  onSelect,
-}: {
-  month: string;
-  days: DiaryDay[];
-  selected: string | null;
-  onSelect: (date: string) => void;
-}) {
-  const { first, days: count } = monthRange(month);
-  const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
-  const byDate = new Map(days.map((d) => [d.date, d]));
-  const today = new Date().toISOString().slice(0, 10);
-  const cells = [
-    ...Array.from({ length: lead }, () => null),
-    ...Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`),
-  ];
-
-  return (
-    <div className="rounded-2xl bg-surface p-3 sm:p-4">
-      <div className="grid grid-cols-7 gap-1 text-center text-caption2 font-medium text-muted" aria-hidden>
-        {WEEKDAYS.map((d) => <span key={d} className="py-1">{d}</span>)}
-      </div>
-      <div className="mt-1 grid grid-cols-7 gap-1" role="group" aria-label={`${recapLabel(month)} diary`}>
-        {cells.map((date, i) => {
-          if (!date) return <span key={`pad-${i}`} aria-hidden />;
-          const day = byDate.get(date);
-          const top = day?.events[0];
-          const more = day ? day.events.length - 1 : 0;
-          const n = Number(date.slice(8));
-          const isSelected = selected === date;
-          return (
-            <button
-              key={date}
-              type="button"
-              disabled={!day}
-              onClick={() => onSelect(date)}
-              aria-pressed={day ? isSelected : undefined}
-              aria-label={day ? `${dayLabel(date)}: ${day.events.length} ${day.events.length === 1 ? "entry" : "entries"}` : dayLabel(date)}
-              className={`relative aspect-[2/3] overflow-hidden rounded-lg text-left transition-shadow ${
-                day ? "bg-ivory" : "bg-transparent"
-              } ${isSelected ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : ""}`}
-            >
-              {top && <CoverImage src={top.item.cover_url} title={top.item.title} sizes="64px" />}
-              <span
-                className={`absolute left-1 top-1 rounded px-1 text-caption2 font-semibold tabular-nums ${
-                  top ? "bg-black/45 text-white backdrop-blur" : date === today ? "text-accent" : "text-muted"
-                }`}
-              >
-                {n}
-              </span>
-              {more > 0 && (
-                <span className="absolute bottom-1 right-1 rounded-full bg-black/55 px-1.5 text-caption2 font-semibold text-white backdrop-blur">
-                  +{more}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 function EventRow({ event, onDelete }: { event: DiaryEvent; onDelete?: () => void }) {
@@ -183,7 +114,16 @@ function MonthContent({ userId, month }: { userId: string; month: string }) {
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
       <div>
-        <MonthGrid month={month} days={days} selected={selected} onSelect={(d) => setSelected(selected === d ? null : d)} />
+        <MonthGrid
+          month={month}
+          days={days.map((d) => ({ date: d.date, count: d.events.length, title: d.events[0].item.title, coverUrl: d.events[0].item.cover_url }))}
+          today={new Date().toISOString().slice(0, 10)}
+          selected={selected}
+          onSelect={(d) => setSelected(selected === d ? null : d)}
+          label="diary"
+          noun={["entry", "entries"]}
+          dayLabel={dayLabel}
+        />
         <p className="mt-3 text-footnote text-muted">
           {total
             ? `${total} ${total === 1 ? "entry" : "entries"} on ${days.length} ${days.length === 1 ? "day" : "days"}.`
