@@ -140,6 +140,18 @@ This needs `supabase/migrations/20260910084835_add_on_hold_status.sql`, which on
 
 For browser checks without touching live accounts, follow the commands in `tests/support/review-server.mjs`. The fixture backend supports a one-shot simulated save failure at `POST /__review/fail-next` and recorded writes at `GET /__review/state` on port 3101. This is a local test server, not an alternative production backend.
 
+### Release calendar
+
+**Calendar** (`/calendar`) lists what's coming from your library, day by day or
+as a month: new episodes, season premieres and finales, and films and games
+still on your backlog that aren't out yet. Titles with only a rough date ("Q3
+2027") sit in their own list. Episode times are shown in your time zone, and
+the last copy works offline.
+
+Dates come from TVMaze (series), AniList with a Kitsu fallback (anime), Steam
+(PC games) and Wikidata (films and console games), through `/api/releases`. It
+needs no API keys and no database changes.
+
 ### Episode tracking and Watched tonight
 
 Up Next now has **Watched tonight**: choose a series or anime, enter how many

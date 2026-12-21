@@ -9,6 +9,7 @@ import { useOpenAccount, useUnread } from "@/lib/nav-context";
 import { Avatar } from "./Avatar";
 import { NotificationCenter } from "./NotificationCenter";
 import {
+  BookIcon,
   ChatIcon,
   FilmIcon,
   GamepadIcon,
@@ -116,7 +117,8 @@ export function Sidebar() {
 
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4 pt-3">
         <Item href="/" label="Up Next" Icon={UpNextIcon} active={on("/")} />
-        <Item href="/diary" label="Diary" Icon={CalendarIcon} active={on("/diary")} />
+        <Item href="/calendar" label="Calendar" Icon={CalendarIcon} active={on("/calendar")} />
+        <Item href="/diary" label="Diary" Icon={BookIcon} active={on("/diary")} />
         <Item href="/year" label="Your Year" Icon={TrendingUpIcon} active={on("/year")} />
 
         <Heading>Library</Heading>

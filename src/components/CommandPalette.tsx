@@ -12,6 +12,8 @@ import type { BacklogItem, SearchResult } from "@/lib/types";
 import { Modal } from "./Modal";
 import { CoverImage } from "./CoverImage";
 import {
+  BookIcon,
+  CalendarIcon,
   ChatIcon,
   CheckIcon,
   FilmIcon,
@@ -33,6 +35,8 @@ const SECTION_ICON: Record<SectionSlug, (p: { className?: string }) => React.Rea
 };
 
 const NAV_ITEMS = [
+  { href: "/calendar", label: "Release calendar", icon: CalendarIcon },
+  { href: "/diary", label: "Diary", icon: BookIcon },
   { href: "/friends", label: "Friends", icon: UsersIcon },
   { href: "/messages", label: "Messages", icon: ChatIcon },
   { href: "/shared", label: "Shared backlog", icon: SharedIcon },

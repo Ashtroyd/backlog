@@ -132,6 +132,25 @@ let items = [
     title: "Review Film",
     status: "backlog",
   },
+  // Not out yet, for the release calendar.
+  {
+    ...base,
+    id: "movie-2",
+    external_id: "tt0000007",
+    media_type: "movie",
+    title: "Future Film",
+    status: "backlog",
+    release_year: 2099,
+  },
+  {
+    ...base,
+    id: "game-7",
+    external_id: "7",
+    media_type: "game",
+    title: "Future Game",
+    status: "backlog",
+    release_year: 2099,
+  },
 ];
 let failNext = false;
 let watchSessions = [];

@@ -388,7 +388,18 @@ export default function Home() {
 
       case "waiting":
         return upNext.waiting.length > 0 ? (
-          <HomeSection title="Waiting">
+          <HomeSection
+            title="Waiting"
+            action={
+              <Link
+                href="/calendar"
+                className="flex min-h-11 items-center gap-0.5 text-subhead text-accent hover:text-accent-hover"
+              >
+                See calendar
+                <ChevronRightIcon className="h-4 w-4" />
+              </Link>
+            }
+          >
             <Shelf>
               {upNext.waiting.map((item) => (
                 <WaitingCard
@@ -609,6 +620,8 @@ export default function Home() {
         <button type="button" onClick={() => { setStartPickerMounted(true); setStartPickerOpen(true); }} className="min-h-11 rounded-full bg-accent-fill px-5 text-subhead font-medium text-white transition-colors hover:bg-accent-fill-hover">Help me choose</button>
         <p className="text-footnote text-muted">Something for the time and mood you’re in.</p>
         <Link href="/recap" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Monthly recap →</Link>
+        {/* The desktop sidebar already has it. */}
+        <Link href="/calendar" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent lg:hidden">Calendar</Link>
         <Link href="/diary" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Diary</Link>
         <button type="button" onClick={() => setWatchTonightOpen(true)} className="min-h-11 rounded-full bg-ivory px-5 text-subhead font-medium text-accent hover:bg-line">Watched tonight</button>
         {goalYear.goals?.length === 0 && (
