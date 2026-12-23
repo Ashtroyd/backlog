@@ -39,7 +39,7 @@ export function StatsPanel({ items }: { items: BacklogItem[] }) {
         {tiles.map((t) => (
           <div
             key={t.label}
-            className="border-line p-4 even:border-l-[0.5px] [&:nth-child(n+3)]:border-t-[0.5px]"
+            className="border-line px-[min(1rem,8%)] py-4 even:border-l-[0.5px] [&:nth-child(n+3)]:border-t-[0.5px]"
           >
             <p className="type-footnote">{t.label}</p>
             <p className="type-stat text-ink">{t.value}</p>
@@ -70,12 +70,12 @@ export function StatsPanel({ items }: { items: BacklogItem[] }) {
 
       {completed.length > 0 && (
         <ListGroup heading="Completed per year">
-          <div className="flex items-end justify-between gap-2 px-4 pb-3 pt-4">
+          <div className="flex items-end justify-between gap-[min(0.5rem,1%)] px-[min(1rem,4%)] pb-3 pt-4">
             {yearCounts.map(({ year, n }) => (
-              <div key={year} className="flex flex-1 flex-col items-center gap-1 tabular-nums">
+              <div key={year} className="flex min-w-0 flex-1 flex-col items-center gap-1 tabular-nums">
                 <span className="text-caption2 text-ink">{n}</span>
                 <div
-                  className={`w-8 forced-colors:bg-[CanvasText] ${n > 0 ? "rounded-t" : ""} ${
+                  className={`w-8 max-w-[80%] forced-colors:bg-[CanvasText] ${n > 0 ? "rounded-t" : ""} ${
                     n > 0 && n === maxYear ? "bg-bar-strong" : "bg-bar"
                   }`}
                   style={{ height: n > 0 ? `${8 + (n / maxYear) * 72}px` : "2px" }}

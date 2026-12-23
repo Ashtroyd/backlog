@@ -5,6 +5,13 @@ import { ChevronLeftIcon, ChevronRightIcon } from "./icons";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+/**
+ * The grid beside its list, once both fit: with large text they stack.
+ * Needs `@container` on an element around it.
+ */
+export const MONTH_COLUMNS = "grid items-start gap-6 lg:@min-[43rem]:grid-cols-[25rem_minmax(0,1fr)] lg:gap-8";
+export const MONTH_STICKY = "min-w-0 lg:@min-[43rem]:sticky lg:@min-[43rem]:top-6";
+
 export type MonthGridDay = { date: string; count: number; title: string; coverUrl: string | null };
 
 /** "December 2026" with the two chevrons that change it. */

@@ -23,7 +23,7 @@ const TYPE_ONE = { game: "Game", movie: "Film", series: "Series", anime: "Anime"
 
 const fmt = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
 const shortDate = (iso: string) =>
-  new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+  new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
 
 function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
@@ -37,8 +37,8 @@ function Tile({ label, value, detail }: { label: string; value: string; detail?:
 
 /**
  * Finishes per month as columns. One series, so no legend: the busiest months
- * carry their number, the rest show on hover or focus, and a table holds
- * every value for screen readers. An overall goal adds its monthly pace as a
+ * carry their number, the rest show on hover or tap. The drawing is hidden
+ * from screen readers, which get every value from a table. An overall goal adds its monthly pace as a
  * dashed reference line.
  */
 function MonthChart({ story, monthlyPace }: { story: YearStory; monthlyPace: number | null }) {
@@ -63,13 +63,10 @@ function MonthChart({ story, monthlyPace }: { story: YearStory; monthlyPace: num
           {story.byMonth.map((count, m) => (
             <div
               key={m}
-              tabIndex={0}
               onMouseEnter={() => setActive(m)}
               onMouseLeave={() => setActive((a) => (a === m ? null : a))}
-              onFocus={() => setActive(m)}
-              onBlur={() => setActive((a) => (a === m ? null : a))}
               onClick={() => setActive(m)}
-              className="group relative flex h-full flex-1 cursor-default items-end justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="relative flex h-full flex-1 cursor-default items-end justify-center"
             >
               {count > 0 && (
                 <div
@@ -101,7 +98,8 @@ function MonthChart({ story, monthlyPace }: { story: YearStory; monthlyPace: num
         </div>
       </div>
 
-      <table className="sr-only">
+      <div className="sr-only">
+      <table>
         <caption>Titles finished each month of {story.year}</caption>
         <thead><tr><th scope="col">Month</th><th scope="col">Finished</th></tr></thead>
         <tbody>
@@ -110,6 +108,7 @@ function MonthChart({ story, monthlyPace }: { story: YearStory; monthlyPace: num
           ))}
         </tbody>
       </table>
+      </div>
       {story.busiestMonth != null && (
         <p className="type-secondary mt-4">
           {MONTHS[story.busiestMonth]} was your busiest month, with {story.byMonth[story.busiestMonth]}{" "}

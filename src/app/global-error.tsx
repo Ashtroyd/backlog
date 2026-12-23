@@ -1,7 +1,7 @@
 "use client";
 
 import { themeScript } from "@/lib/theme-script";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { reportClientCrash } from "@/lib/crash-reporting";
 import "./globals.css";
 
@@ -20,6 +20,11 @@ export default function GlobalError({
   unstable_retry: () => void;
 }) {
   useEffect(() => reportClientCrash(error), [error]);
+  // layout.tsx marks Apple devices for the system font; this page replaces it,
+  // and a script tag drawn in the browser never runs.
+  useLayoutEffect(() => {
+    if (/Mac|iPhone|iPad|iPod/.test(navigator.platform)) document.documentElement.setAttribute("data-apple", "");
+  }, []);
   return (
     <html
       lang="en"

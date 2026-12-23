@@ -8,6 +8,7 @@ import { fetchConversations, type Conversation } from "@/lib/messages";
 import { timeAgo } from "@/lib/format";
 import { Avatar } from "@/components/Avatar";
 import { RowShapes } from "../friends/parts";
+import { TITLE_DROPS } from "../page-title";
 import { FriendsTabs } from "../FriendsTabs";
 
 function preview(c: Conversation, myId: string): string {
@@ -35,7 +36,7 @@ export default function MessagesList() {
   }, [myId]);
 
   return (
-    <div>
+    <div className={TITLE_DROPS}>
       <FriendsTabs active="messages" />
       <h2 className="sr-only">Messages</h2>
 

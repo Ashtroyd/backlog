@@ -74,11 +74,10 @@ export function TopPicksPicker({
       <div className="flex min-h-full flex-col">
         <SheetBar title={<>This month&apos;s top picks</>} onClose={onClose} />
 
+        <p className="type-footnote px-4 pb-3 lg:px-6">
+          Choose up to 5 — any mix of games, movies, series, anime.
+        </p>
         <div className="flex-1 space-y-4 px-4 pb-6 lg:px-6">
-          <p className="type-footnote px-4 text-center">
-            Choose up to 5 — any mix of games, movies, series, anime.
-          </p>
-
           <div className="grid grid-cols-5 gap-2">
             {Array.from({ length: 5 }, (_, i) => selected[i]).map((item, i) =>
               item ? (

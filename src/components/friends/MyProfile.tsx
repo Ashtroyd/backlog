@@ -8,6 +8,7 @@ import { IMAGE_SPEC, uploadProfileImage, type ImageKind } from "@/lib/profile-me
 import type { BacklogItem } from "@/lib/types";
 import { ImageCropper } from "@/components/ImageCropper";
 import { ChevronRightIcon, SpinnerIcon } from "@/components/icons";
+import { TRAILING_DROPS } from "../page-title";
 import { SectionHeading } from "@/components/ui/List";
 import { toast } from "@/lib/toast-bus";
 import { ProfileHero } from "./ProfileHero";
@@ -212,6 +213,7 @@ export default function MyProfile() {
         {allItems.length > 0 && (
           <section>
             <SectionHeading
+              className={TRAILING_DROPS}
               trailing={
                 <Link href="/year" className="btn-plain">
                   Your year in Backlog

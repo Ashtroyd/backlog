@@ -51,7 +51,7 @@ function readStoredTime(key: string): number {
 type Tab = "requests" | "activity";
 
 // Where Modal shows a sheet; wider screens get the panel under the bell.
-const PHONE = "(max-width: 639px)";
+const PHONE = "not all and (min-width: 40rem)";
 function subscribePhone(cb: () => void) {
   const mq = window.matchMedia(PHONE);
   mq.addEventListener("change", cb);

@@ -17,7 +17,7 @@ import { SECTION_BY_MEDIA, SECTION_SLUGS, SECTIONS } from "@/lib/sections";
 import type { MediaType } from "@/lib/types";
 import { useReleases } from "@/lib/use-releases";
 import { CoverImage } from "./CoverImage";
-import { DayGroup, MonthGrid, MonthStepper } from "./MonthGrid";
+import { DayGroup, MONTH_COLUMNS, MONTH_STICKY, MonthGrid, MonthStepper } from "./MonthGrid";
 import { Segmented, WordFilter } from "./ui/Controls";
 import { EmptyState, Notice } from "./ui/Feedback";
 import { ListRow } from "./ui/List";
@@ -147,8 +147,8 @@ function MonthView({ days, today, vague }: { days: CalendarDay[]; today: string;
     <button type="button" onClick={() => setSelected(null)} className="btn-plain">Show the whole month</button>
   );
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-8">
-      <div className="space-y-2 lg:sticky lg:top-6">
+    <div className={MONTH_COLUMNS}>
+      <div className={`space-y-2 ${MONTH_STICKY}`}>
         <MonthStepper month={month} onChange={(m) => { setMonth(m); setSelected(null); }} min={thisMonth} max={lastMonth} />
         <MonthGrid
           month={month}
@@ -209,7 +209,7 @@ function CalendarContent({ userId }: { userId: string }) {
   return (
     <div className="space-y-6">
       <div className="space-y-3">
-        <div className="space-y-2 lg:flex lg:items-center lg:gap-4 lg:space-y-0">
+        <div className="space-y-2 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-2 lg:space-y-0">
           <Segmented label="Calendar view" role="pressed" options={VIEWS} value={view} onChange={setView} className="lg:w-60 lg:shrink-0" />
           {types.length > 1 && (
             <WordFilter
@@ -217,6 +217,7 @@ function CalendarContent({ userId }: { userId: string }) {
               options={[{ value: "all", label: "All" }, ...types.map((s) => ({ value: s.mediaType, label: s.label }))]}
               value={active ?? "all"}
               onChange={(v) => setType(v === "all" ? null : v)}
+              className="lg:min-w-0 lg:flex-[1_1_18rem]"
             />
           )}
         </div>
@@ -235,7 +236,9 @@ function CalendarContent({ userId }: { userId: string }) {
       </div>
 
       {view === "month" ? (
-        <MonthView days={days} today={today} vague={<VagueList events={vague} />} />
+        <div className="@container">
+          <MonthView days={days} today={today} vague={<VagueList events={vague} />} />
+        </div>
       ) : (
         <div className="max-w-[41rem] space-y-6">
           {!upcoming.length && (

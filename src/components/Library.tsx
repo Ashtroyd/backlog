@@ -23,6 +23,8 @@ import { PullDown, SearchField, WordFilter } from "./ui/Controls";
 import { EmptyState, Notice } from "./ui/Feedback";
 import { PageHeader, useIsDesktop } from "./ui/PageHeader";
 import { SegmentedNav } from "./SegmentedNav";
+import { TITLE_DROPS } from "./page-title";
+import { POSTER_GRID } from "./friends/parts";
 import { CoverImage } from "./CoverImage";
 import { StarRating } from "./StarRating";
 import { lastPlayedByItem, sortByRecentPlay } from "@/lib/steam-sync";
@@ -91,8 +93,7 @@ function sortItems(list: BacklogItem[], sort: Sort, played: Map<string, string>)
 }
 
 /** Posters, and the grey shapes that stand in for them. */
-const GRID =
-  "mt-3 grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-5 sm:gap-y-6 md:grid-cols-5 lg:mt-4 xl:grid-cols-6";
+const GRID = `mt-3 ${POSTER_GRID} lg:mt-4 xl:[--cols:6]`;
 
 export default function Library({
   section: slug,
@@ -444,10 +445,10 @@ export default function Library({
     `${items.length} title${items.length === 1 ? "" : "s"} · ${counts.completed} completed`;
 
   return (
-    <div className={selecting ? "max-lg:pb-12" : ""}>
+    <div className={`${TITLE_DROPS} ${selecting ? "max-lg:pb-12" : ""}`}>
       <PageHeader
         title="Library"
-        toolbar={<div className="min-w-0 shrink-[100] basis-75">{typeSwitch}</div>}
+        toolbar={<div className="min-w-0 max-w-75 flex-[1_1_13rem]">{typeSwitch}</div>}
         actions={
           !desktop ? (
             <button
@@ -461,7 +462,7 @@ export default function Library({
             </button>
           ) : selecting ? (
             <>
-              <fieldset disabled={bulkBusy} className="flex items-center gap-4 text-sm">
+              <fieldset disabled={bulkBusy} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 {selectVisible}
                 <span className="max-xl:hidden">{selectedCount}</span>
                 {applyStatus}
@@ -470,7 +471,7 @@ export default function Library({
             </>
           ) : (
             <>
-              {searchField && <div className="w-44 xl:w-55">{searchField}</div>}
+              {searchField && <div className="w-44 min-w-0 xl:w-55">{searchField}</div>}
               {viewButton}
               <button
                 type="button"
@@ -582,9 +583,9 @@ export default function Library({
       )}
 
       {(!ready || items.length > 0) && (
-        <div className="mt-3 flex min-h-11 items-center gap-4 lg:mt-4 lg:min-h-8">
+        <div className="mt-3 flex min-h-11 items-center gap-x-4 gap-y-2 lg:mt-4 lg:min-h-8 lg:flex-wrap">
           {ready && (
-            <fieldset disabled={bulkBusy} className="min-w-0 flex-1">
+            <fieldset disabled={bulkBusy} className="min-w-0 flex-1 lg:basis-90">
               <WordFilter
                 label="Status"
                 options={filters.map((f) => ({

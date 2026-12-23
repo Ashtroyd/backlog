@@ -18,7 +18,7 @@ export function Segmented<T extends string>({
   className = "",
 }: {
   label: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; count?: number }[];
   value: T;
   onChange: (v: T) => void;
   role?: "radio" | "pressed";
@@ -38,7 +38,10 @@ export function Segmented<T extends string>({
             className="seg-item"
           >
             {on && <SegmentThumb id={id} />}
-            <span className="relative truncate">{o.label}</span>
+            <span className="relative truncate">
+              {o.label}
+              {o.count !== undefined && <span className="font-normal tabular-nums text-muted"> {o.count}</span>}
+            </span>
           </button>
         );
       })}

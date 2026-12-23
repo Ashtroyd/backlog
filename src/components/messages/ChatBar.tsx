@@ -26,12 +26,10 @@ export function ChatBar({ friend }: { friend?: Profile }) {
           className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-field pr-2 active:opacity-65"
         >
           <Avatar profile={friend} size={32} />
-          <span className="min-w-0">
-            <span className="block truncate text-subhead font-semibold leading-tight text-ink">
-              {friend.display_name}
-            </span>
+          <div className="min-w-0">
+            <h1 className="truncate text-subhead font-semibold leading-tight text-ink">{friend.display_name}</h1>
             <span className="block truncate text-caption2 text-muted">@{friend.username}</span>
-          </span>
+          </div>
         </Link>
       )}
     </>

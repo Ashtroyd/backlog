@@ -18,11 +18,15 @@ import { episodeNotificationsKey } from "@/lib/use-episodes";
 import { ListGroup, ListRow } from "./ui/List";
 import { SheetBar } from "./ui/SheetBar";
 import {
+  BookIcon,
+  CalendarIcon,
   ChevronRightIcon,
+  ClockIcon,
   CompassIcon,
   DownloadIcon,
   GamepadIcon,
   KeyboardIcon,
+  TrendingUpIcon,
   UploadIcon,
 } from "./icons";
 
@@ -130,10 +134,10 @@ export function AccountSheet({
         <EpisodeNotificationSettings />
 
         <ListGroup>
-          <ListRow href="/calendar" onClick={onClose} title="Release calendar" opens />
-          <ListRow href="/diary" onClick={onClose} title="Diary" opens />
-          <ListRow href="/recap" onClick={onClose} title="Monthly recap" opens />
-          <ListRow href="/year" onClick={onClose} title="Your year in Backlog" opens />
+          <ListRow href="/calendar" onClick={onClose} icon={<CalendarIcon />} title="Release calendar" opens />
+          <ListRow href="/diary" onClick={onClose} icon={<BookIcon />} title="Diary" opens />
+          <ListRow href="/recap" onClick={onClose} icon={<ClockIcon />} title="Monthly recap" opens />
+          <ListRow href="/year" onClick={onClose} icon={<TrendingUpIcon />} title="Your year in Backlog" opens />
         </ListGroup>
 
         <ListGroup>

@@ -29,8 +29,8 @@ export default function StartPicker({ open, userId, onClose, onChoose }: { open:
   const picks = rotateStarterPicks(candidates, offset);
   return <Modal open={open} onClose={onClose} sheet>
     <SheetBar title="What should I start?" onClose={onClose} closeLabel="Done" />
-    <div className="space-y-6 px-4 pb-6 pt-1">
-      <p className="text-center text-subhead text-muted">A few picks from your own backlog.</p>
+    <div className="space-y-6 px-4 pb-6 lg:px-6">
+      <p className="type-footnote mb-0 px-4 pb-3">A few picks from your own backlog.</p>
       <div className="list-group">
         <label className="form-row"><span className="form-label">In the mood for</span><PullDown value={preferences.media} onChange={(e) => change({ media: e.target.value as StarterPreferences["media"] })}><option value="any">Anything</option><option value="game">A game</option><option value="movie">A film</option><option value="series">A series</option><option value="anime">Anime</option></PullDown></label>
         <label className="form-row"><span className="form-label">Time available</span><PullDown value={preferences.minutes ?? "any"} onChange={(e) => change({ minutes: e.target.value === "any" ? null : Number(e.target.value) as 30 | 60 | 120 })}><option value="any">No limit</option><option value="30">30 minutes</option><option value="60">An hour</option><option value="120">Two hours</option></PullDown></label>

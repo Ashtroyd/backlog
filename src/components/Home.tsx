@@ -37,6 +37,7 @@ import { todayISODate } from "@/lib/format";
 import { nextWatchEpisodes } from "@/lib/watch-history";
 import type { BacklogItem, Profile } from "@/lib/types";
 import { Avatar } from "./Avatar";
+import { TITLE_DROPS, TRAILING_DROPS } from "./page-title";
 import { CoverImage } from "./CoverImage";
 import { DetailModal } from "./DetailModal";
 import { ShelfCard } from "./ShelfCard";
@@ -614,6 +615,8 @@ export default function Home() {
   // First visit only (later ones start from the cached shelves): a
   // placeholder instead of shelves popping in one by one.
   const loading = continueItems === null || reviews === null || picks === null;
+  // With every shelf hidden or empty, the side column has the page to itself.
+  const alone = desktop && !loading && visible.length === 0;
   const shelf = (key: SectionKey) => <Fragment key={key}>{renderSection(key)}</Fragment>;
 
   const buttons = (
@@ -655,23 +658,24 @@ export default function Home() {
   // goals and links after the second. On desktop those sit beside the first
   // two shelves instead, and the rest run the full width below.
   return (
-    <div className="pb-4">
+    <div className={`pb-4 ${TITLE_DROPS}`}>
       <PageHeader title="Up Next" eyebrow={today} actions={desktop ? buttons : undefined}>
         {desktop && <p id={hintId} className="type-footnote mt-1.5 text-right">{hint}</p>}
       </PageHeader>
 
-      <div className="lg:-mt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-x-8">
-        <div className="min-w-0 max-lg:[&>section:first-child]:mt-5 lg:[&>section:first-child]:mt-6">
+      {/* The side column drops below when large text leaves no room beside it. */}
+      <div className="lg:-mt-3 lg:flex lg:flex-wrap lg:items-start lg:gap-x-8">
+        <div className={`min-w-0 max-lg:[&>section:first-child]:mt-5 lg:[&>section:first-child]:mt-6 ${alone ? "hidden" : "lg:flex-[1_1_22rem]"}`}>
           {loading ? <SkeletonShelves rows={1} /> : visible.slice(0, 1).map(shelf)}
           {!desktop && (
             <div className="mt-3.5">
-              <div className="flex gap-2">{buttons}</div>
+              <div className="flex flex-wrap gap-2">{buttons}</div>
               <p id={hintId} className="type-footnote mt-2 text-center sm:text-left">{hint}</p>
             </div>
           )}
           {!loading && visible.slice(1, 2).map(shelf)}
         </div>
-        <div className="min-w-0 lg:[&>:first-child]:mt-6">
+        <div className={`min-w-0 lg:[&>:first-child]:mt-6 ${alone ? "w-full max-w-[41rem]" : "lg:w-72 lg:max-w-full"}`}>
           {desktop ? <>{goals}{links}</> : <>{links}{goals}</>}
           {myId && <SteamSuggestions userId={myId} />}
         </div>
@@ -775,7 +779,7 @@ function HomeSection({
 }) {
   return (
     <section className={SECTION_GAP}>
-      <SectionHeading trailing={action}>{title}</SectionHeading>
+      <SectionHeading trailing={action} className={TRAILING_DROPS}>{title}</SectionHeading>
       {children}
     </section>
   );
@@ -918,9 +922,9 @@ function WaitingCard({
   const when = formatNextAir(availability?.nextAirAt ?? null);
   const watched = item.progress ?? 0;
   return (
-    <button type="button" onClick={onOpen} className="list-row list-row-poster">
+    <button type="button" onClick={onOpen} className="list-row list-row-poster flex-wrap">
       <RowCover shelf="waiting" item={item} />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-[1_1_4rem]">
         <span className="line-clamp-2 font-semibold">{item.title}</span>
         <span className="type-secondary block">
           {when
@@ -928,7 +932,7 @@ function WaitingCard({
             : `Caught up · ${watched} ${watched === 1 ? "episode" : "episodes"}`}
         </span>
       </span>
-      <span className="max-w-[45%] shrink-0 text-right font-semibold">{when ?? "No date yet"}</span>
+      <span className="ml-auto max-w-[45%] shrink-0 text-right font-semibold">{when ?? "No date yet"}</span>
     </button>
   );
 }

@@ -67,7 +67,7 @@ export function ItemPicker({
             autoFocus
             value={query}
             onValueChange={setQuery}
-            placeholder="Recommend a title from your library…"
+            placeholder="Search your library…"
             aria-label="Recommend a title from your library"
             className="[&>input]:text-ellipsis"
           />

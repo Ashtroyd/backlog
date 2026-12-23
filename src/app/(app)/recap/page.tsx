@@ -35,7 +35,7 @@ function MonthContent({userId,month}:{userId:string;month:string}) {
   const extra=safePlay.games.length?[`${formatMinutes(safePlay.minutes)} played across ${safePlay.games.length} ${safePlay.games.length===1?"game":"games"}`,`Most played: ${safePlay.games[0].title}`]:[];
   const card={extra,month:recapLabel(month),count:safe.completed.length,countLabel:safe.completed.length===1?"title finished":"titles finished",detail:Object.entries(safe.byType).filter(([,count])=>count).map(([type,count])=>`${count} ${count===1&&type!=="series"?labels[type as keyof typeof labels].toLowerCase().replace(/s$/,""):labels[type as keyof typeof labels].toLowerCase()}`).join(" · ")||"No non-private completions recorded",highlights:safe.highlights.map(item=>({title:item.title,detail:`${labels[item.media_type]}${item.rating!=null?` · ${item.rating}/5`:""}${item.is_favorite?" · Favourite":""}`}))};
   return (
-    <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-8">
+    <div className="grid items-start gap-7 lg:gap-8 lg:@min-[40rem]:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="min-w-0 space-y-7 lg:space-y-9">
         <section>
           <h2 className="type-title text-ink">
@@ -84,7 +84,7 @@ function MonthContent({userId,month}:{userId:string;month:string}) {
                     detail={`${labels[item.media_type]}${item.is_private ? " · Private" : ""}`}
                     trailing={
                       <time className="type-secondary tabular-nums" dateTime={item.completed_at!}>
-                        {new Date(item.completed_at!).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}
+                        {new Date(item.completed_at!).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" })}
                       </time>
                     }
                   />
@@ -95,7 +95,7 @@ function MonthContent({userId,month}:{userId:string;month:string}) {
         )}
       </div>
 
-      <div className="lg:sticky lg:top-6 lg:row-span-2">
+      <div className="min-w-0 lg:@min-[40rem]:sticky lg:@min-[40rem]:top-6 lg:@min-[40rem]:row-span-2">
         <RecapShareCard variant="backlog" data={card} />
       </div>
 
@@ -135,7 +135,7 @@ export default function MonthlyRecapPage() {
       max={currentRecapMonth()}
       value={month}
       onChange={(e) => setMonth(validRecapMonth(e.target.value))}
-      className="value-field shrink-0"
+      className="value-field max-lg:px-2"
     />
   );
   return (
@@ -146,11 +146,13 @@ export default function MonthlyRecapPage() {
         back={{ label: "Back to Up Next", href: "/" }}
         actions={desktop && monthField}
       />
-      <div className="flex min-h-11 items-center justify-between gap-x-3 gap-y-2 max-[359px]:flex-wrap lg:min-h-0">
+      <div className="flex min-h-11 items-center flex-wrap justify-between gap-x-3 gap-y-2 lg:min-h-0">
         <p className="text-subhead font-semibold text-ink"><span className="whitespace-nowrap">{recapLabel(month)}</span>{month === currentRecapMonth() && <> <span className="whitespace-nowrap">· So far</span></>}</p>
         {!desktop && monthField}
       </div>
-      {session && <MonthContent key={session.user.id + month} userId={session.user.id} month={month} />}
+      <div className="@container">
+        {session && <MonthContent key={session.user.id + month} userId={session.user.id} month={month} />}
+      </div>
     </div>
   );
 }

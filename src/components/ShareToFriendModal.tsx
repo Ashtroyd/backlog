@@ -70,7 +70,7 @@ export function ShareToFriendModal({
         <>
           <SheetBar title={`Recommend ${current.title}`} onClose={onClose} />
           <div className="px-4 pb-6 lg:px-6">
-            <p className="type-footnote px-4 pb-4 text-center">Send it to a friend as a message.</p>
+            <p className="type-footnote px-4 pb-3">Send it to a friend as a message.</p>
 
             <ListGroup>
               <div className="form-text">

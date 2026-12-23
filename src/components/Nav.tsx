@@ -1,6 +1,5 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/backlog-store";
 import { useOpenAccount } from "@/lib/nav-context";
@@ -16,7 +15,6 @@ import { usePageBar } from "./ui/PageHeader";
  * the bell and avatar on a row of their own.
  */
 export default function Nav() {
-  const pathname = usePathname();
   const { profile } = useAuth();
   const openAccount = useOpenAccount();
   const page = usePageBar();
@@ -92,13 +90,7 @@ export default function Nav() {
                 aria-label="Account"
                 className="-mx-1.5 flex h-11 w-11 items-center justify-center rounded-full transition-opacity hover:opacity-80 active:opacity-60"
               >
-                <span
-                  className={`flex rounded-full ${
-                    pathname === "/profile" ? "ring-2 ring-accent ring-offset-2 ring-offset-page" : ""
-                  }`}
-                >
-                  <Avatar profile={profile} size={32} />
-                </span>
+                <Avatar profile={profile} size={32} />
               </button>
             )}
           </div>

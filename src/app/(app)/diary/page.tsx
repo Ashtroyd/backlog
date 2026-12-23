@@ -10,10 +10,11 @@ import {
   DIARY_VERB,
   type DiaryEvent,
 } from "@/lib/diary";
+import { dayName } from "@/lib/releases";
 import { deleteDiaryEntry, loadDiaryMonth } from "@/lib/diary-data";
 import { toast } from "@/lib/toast-bus";
 import { CoverImage } from "@/components/CoverImage";
-import { DayGroup, MonthGrid, MonthStepper } from "@/components/MonthGrid";
+import { DayGroup, MONTH_COLUMNS, MONTH_STICKY, MonthGrid, MonthStepper } from "@/components/MonthGrid";
 import { StarRating } from "@/components/StarRating";
 import { ClockIcon, TrashIcon } from "@/components/icons";
 import { EmptyState, Notice } from "@/components/ui/Feedback";
@@ -21,12 +22,6 @@ import { ListRow } from "@/components/ui/List";
 import { PageHeader, useIsDesktop } from "@/components/ui/PageHeader";
 
 const TYPE_LABEL = { game: "Game", movie: "Film", series: "Series", anime: "Anime" } as const;
-
-function dayLabel(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
-    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
-  });
-}
 
 function EventRow({ event, onDelete }: { event: DiaryEvent; onDelete?: () => void }) {
   return (
@@ -96,7 +91,7 @@ function MonthContent({ userId, month, stepper }: { userId: string; month: strin
 
   if (state.error || !state.data) {
     return (
-      <div className="grid items-start gap-6 lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-8">
+      <div className={MONTH_COLUMNS}>
         <div className="space-y-2">
           {stepper}
           {!state.error && <div aria-hidden className="aspect-[7/9] rounded-group bg-fill motion-safe:animate-pulse" />}
@@ -141,8 +136,8 @@ function MonthContent({ userId, month, stepper }: { userId: string; month: strin
   );
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-8">
-      <div className="space-y-2 lg:sticky lg:top-6">
+    <div className={MONTH_COLUMNS}>
+      <div className={`space-y-2 ${MONTH_STICKY}`}>
         {stepper}
         <MonthGrid
           month={month}
@@ -152,7 +147,7 @@ function MonthContent({ userId, month, stepper }: { userId: string; month: strin
           onSelect={(d) => setSelected(selected === d ? null : d)}
           label="diary"
           noun={["entry", "entries"]}
-          dayLabel={dayLabel}
+          dayLabel={(d) => dayName(d)}
         />
         <p className="type-footnote pt-2">
           {total
@@ -171,7 +166,7 @@ function MonthContent({ userId, month, stepper }: { userId: string; month: strin
           </EmptyState>
         ) : (
           shown.map((day, i) => (
-            <DayGroup key={day.date} id={`day-${day.date}`} heading={dayLabel(day.date)} trailing={i === 0 && wholeMonth}>
+            <DayGroup key={day.date} id={`day-${day.date}`} heading={dayName(day.date)} trailing={i === 0 && wholeMonth}>
               {day.events.map((event) => (
                 <EventRow
                   key={event.key}
@@ -201,7 +196,9 @@ export default function DiaryPage() {
         back={{ label: "Back to Up Next", href: "/" }}
         actions={desktop && <Link href="/recap" className="btn">Monthly recap</Link>}
       />
-      {session && <MonthContent key={session.user.id + month} userId={session.user.id} month={month} stepper={stepper} />}
+      <div className="@container">
+        {session && <MonthContent key={session.user.id + month} userId={session.user.id} month={month} stepper={stepper} />}
+      </div>
     </div>
   );
 }

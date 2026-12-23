@@ -41,7 +41,8 @@ await Promise.all((has("dark") ? ["light", "dark"] : ["light"]).map(async (schem
       await page.addStyleTag({ content: "nextjs-portal{display:none}" });
       const name = route.replace(/^\/$/, "home").replace(/^\//, "").replace(/[^a-z0-9]+/gi, "-");
       await page.screenshot({ path: join(out, `${name}-${width}${scheme === "dark" ? "-dark" : ""}.png`), fullPage: !has("fold") && kind !== "item" });
-      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      // Against the width asked for: a phone page that is too wide zooms out, and innerWidth grows with it.
+      const over = await page.evaluate((w) => document.documentElement.scrollWidth - w, width);
       if (over > 0 || errors.length) { bad++; console.log(`${route} ${width} ${scheme}: ${over > 0 ? `${over}px cut off; ` : ""}${[...new Set(errors)].slice(0, 2).join(" | ").slice(0, 300)}`); }
       errors.length = 0;
     }

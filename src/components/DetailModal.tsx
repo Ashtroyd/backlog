@@ -575,7 +575,7 @@ export function DetailModal({
   /** The first group. `place` is where you are in a show, above the same rows. */
   const tracking = (place?: React.ReactNode) => (
     <ListGroup
-      heading={<span className="hidden min-[900px]:inline">Tracking</span>}
+      heading={<span className="max-[56.25rem]:sr-only">Tracking</span>}
       footnote={
         isEpisodic &&
         "Log new watches below. Editing Total watched corrects your place without changing watch history."
@@ -763,7 +763,7 @@ export function DetailModal({
   );
 
   const columns = (left: React.ReactNode, right: React.ReactNode) => (
-    <div className="mt-4 grid items-start gap-6 min-[900px]:mt-7 min-[900px]:grid-cols-2">
+    <div className="mt-4 grid items-start gap-6 min-[56.25rem]:mt-7 min-[56.25rem]:grid-cols-2">
       <div className="min-w-0 space-y-6">{left}</div>
       <div className="min-w-0 space-y-6">{right}</div>
     </div>
@@ -830,7 +830,8 @@ export function DetailModal({
 
               {/* Dragging the poster or the words (on phones) pulls the sheet down. */}
               <div className="sm:grid sm:grid-cols-[9rem_minmax(0,1fr)] sm:grid-rows-[1fr_auto] sm:gap-x-6">
-                <SheetDragArea className="relative z-[5] flex justify-center sm:row-span-2">
+                {/* On the narrowest phones the poster would meet the heart, so it starts below. */}
+                <SheetDragArea className="relative z-[5] flex justify-center max-[23.4375rem]:mt-11 sm:row-span-2">
                   <motion.div
                     ref={coverRef}
                     layoutId={coverLayoutId ?? `cover-${current.id}`}

@@ -76,7 +76,7 @@ export function KeyboardShortcuts() {
   return (
     <Modal open={open} onClose={() => setOpen(false)} sheet>
       <SheetBar title="Keyboard Shortcuts" onClose={() => setOpen(false)} closeLabel="Done" />
-      <div className="px-4 pb-6 pt-2">
+      <div className="px-4 pb-6 pt-2 lg:px-6">
         <ul className="list-group">
           {SHORTCUTS.map(({ combos, label }) => (
             <li

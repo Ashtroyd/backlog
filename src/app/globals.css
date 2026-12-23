@@ -112,12 +112,14 @@
   --scrim: rgb(0 0 0 / 0.55);
 }
 
-@media (min-width: 640px) {
+/* Breakpoints are in rem, as Tailwind's are (sm 40rem, lg 64rem), so the two
+   change together when the browser's text is larger. */
+@media (min-width: 40rem) {
   :root {
     --gutter: 1.5rem;
   }
 }
-@media (min-width: 1024px) {
+@media (min-width: 64rem) {
   :root {
     --gutter: 2rem;
   }
@@ -159,6 +161,11 @@
   --page: var(--sheet);
   --group: var(--sheet-group);
   --glass-bar: var(--sheet-glass);
+}
+/* A dark sheet's groups are lighter, so words on a hovered row need help. */
+:root[data-theme="dark"] .on-sheet {
+  --fill-soft: rgb(118 118 128 / 0.08);
+  --danger: #ff716a;
 }
 
 @theme inline {
@@ -249,7 +256,7 @@
   line-height: 2.5625rem;
   font-weight: 700;
   letter-spacing: -0.012em;
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     font-size: 1.75rem;
     line-height: 2.125rem;
   }
@@ -260,7 +267,7 @@
   font-weight: 700;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     font-size: 4.5rem;
     line-height: 4.75rem;
   }
@@ -284,7 +291,7 @@
   line-height: 1.75rem;
   font-weight: 700;
   letter-spacing: -0.012em;
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     font-size: 1.1875rem;
     line-height: 1.5rem;
   }
@@ -292,7 +299,7 @@
 @utility type-body {
   font-size: 1.0625rem;
   line-height: 1.375rem;
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     font-size: 0.9375rem;
     line-height: 1.25rem;
   }
@@ -301,7 +308,7 @@
   font-size: 0.9375rem;
   line-height: 1.25rem;
   color: var(--label-2);
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     font-size: 0.8125rem;
     line-height: 1.125rem;
   }
@@ -311,7 +318,7 @@
   line-height: 1.125rem;
   letter-spacing: 0;
   color: var(--label-2);
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     font-size: 0.75rem;
     line-height: 1rem;
   }
@@ -367,12 +374,13 @@ body {
   .btn {
     gap: 0.375rem;
     min-height: 2.75rem;
-    padding-inline: 1.125rem;
+    padding: 0.125rem 1.125rem;
     border-radius: 999px;
+    text-align: center;
     font-size: 1.0625rem;
     line-height: 1.375rem;
     font-weight: 600;
-    white-space: nowrap;
+    max-width: 100%; /* very large text wraps instead of widening the page */
     background: var(--fill);
     color: var(--label);
   }
@@ -439,9 +447,8 @@ body {
 
   /* Segmented control: see ui/Segmented and SegmentedNav. */
   .seg {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap; /* only when the words no longer fit side by side */
     padding: 2px;
     border-radius: var(--radius-field, 10px);
     background: var(--fill);
@@ -449,9 +456,11 @@ body {
   .seg-item {
     position: relative;
     display: flex;
+    flex: 1 1 0;
+    max-width: 100%;
     align-items: center;
     justify-content: center;
-    gap: 0.375rem;
+    gap: 0.25rem;
     min-height: 2rem;
     padding-inline: 0.375rem;
     border-radius: 8px;
@@ -459,6 +468,7 @@ body {
     line-height: 1.125rem;
     font-weight: 500;
     letter-spacing: 0;
+    white-space: nowrap;
     color: var(--label);
     cursor: pointer;
   }
@@ -511,6 +521,10 @@ body {
     height: 1.0625rem;
     color: var(--label-2);
   }
+  .field,
+  .field > input {
+    text-overflow: ellipsis;
+  }
   :is(.field, .field > input, .value-field)::placeholder {
     color: var(--label-2);
     opacity: 1;
@@ -524,10 +538,18 @@ body {
     background-position: right 17px center, right 12px center;
     background-repeat: no-repeat;
   }
-  :is(.field, .value-field):focus-visible,
-  .field:focus-within {
+  :is(.field, .value-field):focus-visible {
     outline: none;
+  }
+  /* On a touch screen the caret is enough. A select has none. */
+  select.field:focus-visible {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  @media (hover: hover) {
+    .value-field:focus-visible,
+    .field:is(:focus-visible, :focus-within) {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+    }
   }
   /* A date or number at the end of a row, as wide as what is in it. */
   .value-field {
@@ -734,9 +756,8 @@ body {
     color: var(--label-2);
     opacity: 1;
   }
-  /* Grey and the caret show where you are typing. */
-  .form-row:has(> .form-value:focus),
-  .form-area:focus {
+  /* Grey and the caret show where you are typing; in long text, the caret. */
+  .form-row:has(> .form-value:focus) {
     background: var(--fill-soft);
   }
   /* A row that does something; also a label round a hidden file input. */
@@ -859,7 +880,7 @@ body {
     letter-spacing: 0;
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     .btn {
       min-height: 2rem;
       padding-inline: 1rem;
@@ -964,7 +985,7 @@ body {
     }
   }
   /* A finger on a wide screen (iPad): same look, bigger tap area. */
-  @media (min-width: 1024px) and (pointer: coarse) {
+  @media (min-width: 64rem) and (pointer: coarse) {
     :is(.btn, .btn-round)::after {
       content: "";
       position: absolute;
@@ -1016,10 +1037,14 @@ textarea:focus-visible,
 select:not(.pulldown > select):focus-visible {
   outline: none;
 }
-input[class*="rounded"]:not([type="checkbox"]):not([type="radio"]):focus-visible,
-textarea[class*="rounded"]:focus-visible,
 select[class*="rounded"]:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+@media (hover: hover) {
+  input[class*="rounded"]:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  textarea[class*="rounded"]:focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
 }
 
 /* ------------------------------------------------------- page bar and title
@@ -1089,7 +1114,7 @@ select[class*="rounded"]:focus-visible {
 .page-header[data-below] {
   padding-top: calc(env(safe-area-inset-top) + 4rem);
 }
-@media (min-width: 1024px) {
+@media (min-width: 64rem) {
   .page-header,
   .page-header[data-below] {
     padding-top: 1.5rem;
@@ -1153,31 +1178,60 @@ select[class*="rounded"]:focus-visible {
 [data-scrolled] > .sheet-bar:not([data-floating])::before {
   opacity: 1;
 }
-/* Floating: no bar at all, just buttons over a poster; they turn to glass. */
+/* Floating: just buttons over a poster, which turn to glass once it moves.
+   When the title has scrolled off, the bar itself fades in with it. */
 .sheet-bar[data-floating] {
+  --bar-y: 0.75rem;
   height: 0;
   padding-block: 0;
   pointer-events: none;
 }
+.sheet-bar[data-floating]::before {
+  inset-block-end: auto;
+  height: var(--bar-h, 3.875rem);
+}
 .sheet-bar[data-floating] > * {
   align-self: start;
-  margin-top: 0.75rem;
+  margin-top: var(--bar-y);
+}
+.sheet-bar-title {
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  opacity: 0;
+  translate: 0 0.375rem;
+}
+.sheet-bar[data-compact]::before,
+.sheet-bar[data-compact] .sheet-bar-title {
+  opacity: 1;
+  translate: 0 0;
 }
 .sheet-bar[data-floating] :is(a, button) {
   pointer-events: auto;
 }
-[data-scrolled] .sheet-bar[data-floating] .btn-round {
+[data-scrolled] > .sheet-bar[data-floating]:not([data-compact]) .btn-round,
+[data-scrolled] > * > .sheet-bar[data-floating]:not([data-compact]) .btn-round {
   background: var(--glass);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-edge), 0 2px 10px rgb(0 0 0 / 0.12);
 }
-@media (min-width: 1024px) {
+@media (min-width: 64rem) {
   .sheet-bar {
     padding-top: 1rem;
   }
-  .sheet-bar[data-floating] > * {
-    margin-top: 1rem;
+  .sheet-bar[data-floating] {
+    --bar-y: 1rem;
+    --bar-h: 3.375rem;
+  }
+  .sheet-bar-title {
+    height: 2rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-bar[data-floating]::before,
+  .sheet-bar-title {
+    transition: opacity 0.2s, translate 0.2s;
   }
 }
 
@@ -1227,7 +1281,7 @@ html {
   scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
   scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
 }
-@media (min-width: 1024px) {
+@media (min-width: 64rem) {
   html {
     scroll-padding-top: 4.5rem;
     scroll-padding-bottom: 1rem;

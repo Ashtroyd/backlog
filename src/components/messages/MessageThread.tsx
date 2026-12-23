@@ -90,7 +90,7 @@ export function MessageThread({ friend }: { friend: Profile }) {
       <ChatBar friend={friend} />
       {/* As tall as the space between the bars, so the composer rests at the bottom. */}
       <div className="flex min-h-[calc(100dvh-9.625rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-[45rem] flex-col lg:-mb-6 lg:min-h-[calc(100dvh-5rem)]">
-        <div className="flex-1 space-y-3 pb-4 pt-3">
+        <div className="flex-1 space-y-3 pb-4 pt-3 lg:pt-6">
           {!ready ? (
             <ChatShapes />
           ) : messages.length === 0 ? (

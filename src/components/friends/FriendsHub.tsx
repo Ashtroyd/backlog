@@ -17,6 +17,7 @@ import {
   type Recommendation,
 } from "@/lib/social";
 import type { Profile } from "@/lib/types";
+import { TITLE_DROPS } from "../page-title";
 import { FriendsTabs } from "@/components/FriendsTabs";
 import { StarRating } from "@/components/StarRating";
 import { RecommendationModal } from "./RecommendationModal";
@@ -70,7 +71,7 @@ export default function FriendsHub() {
   if (!profile) return null;
 
   return (
-    <div>
+    <div className={TITLE_DROPS}>
       <FriendsTabs active="people" />
 
       <AddFriend myId={myId!} onChanged={load} existing={friends} outgoing={outgoing} />

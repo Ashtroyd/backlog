@@ -41,7 +41,7 @@ export function SheetDragArea({
 function useIsPhone() {
   const [phone, setPhone] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 639px)");
+    const mq = window.matchMedia("not all and (min-width: 40rem)");
     const update = () => setPhone(mq.matches);
     update();
     mq.addEventListener("change", update);
@@ -65,6 +65,11 @@ function markScrolled(e: React.UIEvent<HTMLElement>) {
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Open dialogs, the topmost last. Only that one answers the keyboard, so
+    Escape in the log sheet can't also close the title sheet behind it. */
+const openDialogs: ((e: KeyboardEvent) => void)[] = [];
+const onDialogKey = (e: KeyboardEvent) => openDialogs.at(-1)?.(e);
 
 /**
  * Shared animated dialog: dimmed page, neutral panel, Esc / click-away to
@@ -114,11 +119,17 @@ export function Modal({
     }
   }
 
+  // The latest onClose, without giving up this dialog's place in the stack.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        close.current();
         return;
       }
       // Focus trap: keep Tab cycling within the dialog instead of escaping
@@ -139,13 +150,17 @@ export function Modal({
         }
       }
     };
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
+    if (openDialogs.push(onKey) === 1) {
+      document.addEventListener("keydown", onDialogKey);
+      document.body.style.overflow = "hidden";
+    }
     return () => {
-      document.removeEventListener("keydown", onKey);
+      openDialogs.splice(openDialogs.indexOf(onKey), 1);
+      if (openDialogs.length) return;
+      document.removeEventListener("keydown", onDialogKey);
       document.body.style.overflow = "";
     };
-  }, [open, onClose]);
+  }, [open]);
 
   // Move focus into the dialog on open (unless a consumer's autoFocus
   // already landed it there). `asSheet` matters: on phones the desktop panel

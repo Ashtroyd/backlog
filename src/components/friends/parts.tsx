@@ -7,9 +7,11 @@ import { CheckIcon, ChevronRightIcon, SpinnerIcon } from "../icons";
 
 /* Small parts shared by the friends, messages and shared-backlog screens. */
 
+/** Set --cols: that many posters across, or fewer when large text needs them wider. */
+export const POSTER_GRID =
+  "grid gap-x-(--gap) gap-y-5 [--cols:3] [--gap:0.75rem] sm:gap-y-6 sm:[--cols:4] sm:[--gap:1.25rem] md:[--cols:5] grid-cols-[repeat(auto-fill,minmax(max(4.5rem,(100%_-_(var(--cols)_-_1)*var(--gap))/var(--cols)_-_0.5px),1fr))]";
 /** The library's poster grid, for tiles. */
-export const TILE_GRID =
-  "grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-5 sm:gap-y-6 md:grid-cols-5 lg:grid-cols-6";
+export const TILE_GRID = `${POSTER_GRID} lg:[--cols:6]`;
 export const TILE_SIZES = "(min-width: 1024px) 150px, (min-width: 640px) 22vw, 31vw";
 
 /** A poster with its title and a line or two: ItemCard's look for titles that aren't yours. */
@@ -166,15 +168,15 @@ export function PersonRow({
       </Link>
     );
   return (
-    <div className="list-row py-2.5" style={inset}>
+    <div className="list-row flex-wrap py-2.5" style={inset}>
       {href ? (
-        <Link href={href} onClick={onNavigate} className="-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-field py-1 active:opacity-65">
+        <Link href={href} onClick={onNavigate} className="-my-1 flex min-w-0 flex-[1_1_6.5rem] items-center gap-3 rounded-field py-1 active:opacity-65">
           {person}
         </Link>
       ) : (
-        person
+        <span className="flex min-w-0 flex-[1_1_6.5rem] items-center gap-3">{person}</span>
       )}
-      {trailing}
+      {trailing && <span className="ml-auto flex shrink-0 items-center">{trailing}</span>}
     </div>
   );
 }

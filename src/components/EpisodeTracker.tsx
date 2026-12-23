@@ -120,7 +120,7 @@ export function EpisodeTracker({ item, disabled, onTrack, children }: {
   </div>;
 
   const form = <div>
-    <ListGroup heading="Watched tonight" footnote={children ? messages : rangeLine || messages ? <>{rangeLine && <p>{rangeLine}</p>}{messages}</> : undefined}>
+    <ListGroup heading="Watched tonight" footnote={rangeLine || messages ? <>{rangeLine && <p>{rangeLine}</p>}{messages}</> : undefined}>
       <label className="form-row">
         <span className="form-label">Rewatch</span>
         <input type="checkbox" className="switch" checked={rewatch} disabled={blocked || progress < 1} onChange={(event) => { setRewatch(event.target.checked); setError(null); }} />
@@ -145,11 +145,8 @@ export function EpisodeTracker({ item, disabled, onTrack, children }: {
           </optgroup>)}
         </PullDown>
       </label>}
-      {children && <div className="list-row flex-col gap-0 p-0">
-        {rangeLine && <p className="type-footnote px-4 pt-3 text-center">{rangeLine}</p>}
-        <button type="button" onClick={() => void log()} disabled={blocked || !!validation}
-          className="min-h-12 w-full cursor-pointer font-semibold text-accent hover:opacity-65 focus-visible:-outline-offset-4 disabled:cursor-default disabled:text-muted disabled:opacity-100 lg:min-h-10">{logLabel}</button>
-      </div>}
+      {children && <button type="button" onClick={() => void log()} disabled={blocked || !!validation}
+        className="form-action justify-center font-semibold">{logLabel}</button>}
     </ListGroup>
     {!children && <button type="button" onClick={() => void log()} disabled={blocked || !!validation} className="btn btn-prominent btn-large mt-4 w-full">{logLabel}</button>}
   </div>;

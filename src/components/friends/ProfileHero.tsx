@@ -18,6 +18,8 @@ const LAYOUT = [
   "[&>.page-header]:flex [&>.page-header]:flex-col [&>.page-header]:items-center [&>.page-header]:text-center",
   "lg:[&>.page-header]:grid lg:[&>.page-header]:grid-cols-[auto_minmax(0,1fr)_auto] lg:[&>.page-header]:gap-x-5",
   "lg:[&>.page-header]:justify-items-start lg:[&>.page-header]:text-left",
+  // The title's line is as wide as its words unless told otherwise.
+  "[&>.page-header>div:first-child]:max-w-full",
   "[&_h1]:type-title [&_h1]:line-clamp-3 [&_h1]:break-words",
   "lg:[&>.page-header>div:first-child]:col-start-2 lg:[&>.page-header>div:first-child]:row-start-3 lg:[&>.page-header>div:first-child]:self-end",
 ].join(" ");

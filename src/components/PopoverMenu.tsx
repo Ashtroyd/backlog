@@ -206,7 +206,7 @@ export function PopoverMenu({
               top: pos?.top ?? anchor.y,
               transformOrigin: anchor.align === "right" ? "top right" : "top left",
             }}
-            className="fixed z-[62] max-h-[calc(100dvh-1rem)] w-[15.625rem] overflow-y-auto rounded-menu bg-[var(--glass-menu)] p-1.5 shadow-[var(--glass-edge),var(--lift-float)] [backdrop-filter:var(--glass-blur)] forced-colors:border"
+            className="fixed z-[62] max-h-[calc(100dvh-1rem)] w-[17.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-menu bg-[var(--glass-menu)] p-1.5 shadow-[var(--glass-edge),var(--lift-float)] [backdrop-filter:var(--glass-blur)] forced-colors:border"
           >
             {sections
               .filter((s) => s.length > 0)

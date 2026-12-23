@@ -33,7 +33,7 @@ export function SegmentedNav({
           className="seg-item"
         >
           {s.active && <SegmentThumb id={id} />}
-          <span className="relative">{s.label}</span>
+          <span className="relative truncate">{s.label}</span>{" "}
           {!!s.badge && s.badge > 0 && (
             <span className="badge relative">
               {s.badge > 9 ? "9+" : s.badge}

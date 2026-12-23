@@ -55,21 +55,25 @@ export function StarRating({
   const current = keyed ?? value;
   const shown = hover ?? current ?? 0;
 
-  const stars = [1, 2, 3, 4, 5].map((n) => (
-    <div key={n} className="relative shrink-0" style={{ width: size, height: size }}>
-      {onChange ? (
-        <StarOutlineIcon className="text-label-2" style={{ width: size, height: size }} />
-      ) : (
-        <StarIcon className="text-star-empty" style={{ width: size, height: size }} />
-      )}
-      <div
-        className="absolute inset-y-0 left-0 overflow-hidden transition-[width] duration-150"
-        style={{ width: shown >= n ? "100%" : shown >= n - 0.5 ? "50%" : "0%" }}
-      >
-        <StarIcon className="text-star" style={{ width: size, height: size }} />
+  const stars = [1, 2, 3, 4, 5].map((n) => {
+    const filled = shown >= n ? "100%" : shown >= n - 0.5 ? "50%" : "0%";
+    // The empty star shows only past the filled part, or it edges it in grey.
+    const empty = {
+      className: `transition-[clip-path] duration-150 ${onChange ? "text-label-2" : "text-star-empty"}`,
+      style: { width: size, height: size, clipPath: `inset(0 0 0 ${filled})` },
+    };
+    return (
+      <div key={n} className="relative shrink-0" style={{ width: size, height: size }}>
+        {onChange ? <StarOutlineIcon {...empty} /> : <StarIcon {...empty} />}
+        <div
+          className="absolute inset-y-0 left-0 overflow-hidden transition-[width] duration-150"
+          style={{ width: filled }}
+        >
+          <StarIcon className="text-star" style={{ width: size, height: size }} />
+        </div>
       </div>
-    </div>
-  ));
+    );
+  });
 
   if (!onChange) {
     return (

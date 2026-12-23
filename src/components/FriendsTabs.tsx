@@ -35,7 +35,7 @@ export function FriendsTabs({
     />
   );
   return (
-    <PageHeader title="Friends" actions={actions} toolbar={<div className="w-75">{tabs}</div>}>
+    <PageHeader title="Friends" actions={actions} toolbar={<div className="w-85">{tabs}</div>}>
       {!desktop && <div className="mt-3">{tabs}</div>}
     </PageHeader>
   );

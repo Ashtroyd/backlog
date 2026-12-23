@@ -79,7 +79,7 @@ export function LogSheet({
     <Modal open onClose={() => { if (!saving) onClose(); }} sheet>
       <SheetBar title={heading} onClose={onClose} closeLabel="Close log" closeDisabled={saving} />
       <form onSubmit={submit} className="px-4 pb-6 lg:px-6">
-        <p className="type-footnote truncate px-4 pb-4 text-center">{item.title}</p>
+        <p className="type-footnote truncate px-4 pb-3">{item.title}</p>
 
         <ListGroup>
           <label className="form-row">
@@ -107,7 +107,7 @@ export function LogSheet({
                   setCustomMinutes("");
                   setMinutes(same ? null : Number(v));
                 }}
-                className="mt-2.5 max-[389px]:grid-flow-row max-[389px]:grid-cols-3 [&_.seg-item]:px-0.5 [&_.seg-item]:text-xs"
+                className="mt-2.5"
               />
             </div>
           )}

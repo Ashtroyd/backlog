@@ -45,13 +45,14 @@ export function PageBarProvider({ children }: { children: React.ReactNode }) {
   return <PageBarContext.Provider value={value}>{children}</PageBarContext.Provider>;
 }
 
-const DESKTOP = "(min-width: 1024px)";
+// In rem, like Tailwind's lg: at larger browser text both move together.
+const DESKTOP = "(min-width: 64rem)";
 function subscribeDesktop(cb: () => void) {
   const mq = window.matchMedia(DESKTOP);
   mq.addEventListener("change", cb);
   return () => mq.removeEventListener("change", cb);
 }
-/** True where the sidebar shows (1024 px and up). */
+/** True where the sidebar shows (Tailwind's `lg` and up). */
 export function useIsDesktop() {
   return useSyncExternalStore(
     subscribeDesktop,
@@ -128,14 +129,14 @@ export function PageHeader({
       {!desktop && bar?.leading && backButton && createPortal(backButton, bar.leading)}
       {!desktop && bar?.actions && actions && createPortal(actions, bar.actions)}
       {eyebrow && <p className="page-eyebrow type-footnote font-semibold">{eyebrow}</p>}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {desktop && back?.always && backButton}
-        <h1 ref={heading} className={`type-large min-w-0 text-ink ${showToolbar ? "mr-4" : ""}`}>
+        <h1 ref={heading} className={`type-large min-w-0 text-ink [overflow-wrap:anywhere] ${showToolbar ? "mr-4" : ""}`}>
           {title}
         </h1>
         {showToolbar && toolbar}
         {desktop && actions && (
-          <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>
+          <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">{actions}</div>
         )}
       </div>
       {subtitle && <p className="type-secondary mt-1 text-pretty">{subtitle}</p>}

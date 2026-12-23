@@ -53,7 +53,7 @@ function Row<K extends string>({
       whileDrag={{ boxShadow: "var(--lift-float)" }}
       className="list-row gap-2 bg-group py-0 lg:min-h-11"
     >
-      <span className={`min-w-0 flex-1 ${shown ? "" : "text-muted"}`}>
+      <span className={`min-w-0 flex-1 pr-2 ${shown ? "" : "text-muted"}`}>
         {label}
       </span>
       <Switch checked={shown} onChange={onToggle} label={`Show ${label}`} />

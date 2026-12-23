@@ -9,6 +9,7 @@ import { PlusIcon } from "@/components/icons";
 import { AddSharedModal } from "./AddSharedModal";
 import { SharedItemCard } from "./SharedItemCard";
 import { SharedItemDetailModal } from "./SharedItemDetailModal";
+import { TITLE_DROPS } from "../page-title";
 import { FriendsTabs } from "../FriendsTabs";
 import { Segmented, WordFilter } from "../ui/Controls";
 import { EmptyState } from "../ui/Feedback";
@@ -75,7 +76,7 @@ export default function SharedBacklogPage() {
   const selected = entries?.find((e) => e.item.id === selectedId) ?? null;
 
   return (
-    <>
+    <div className={TITLE_DROPS}>
       <FriendsTabs
         active="shared"
         actions={
@@ -113,7 +114,7 @@ export default function SharedBacklogPage() {
         </p>
       </div>
 
-      <div className="mt-2 lg:mt-4 lg:flex lg:items-center lg:justify-between lg:gap-6">
+      <div className="mt-2 lg:mt-4 lg:flex lg:flex-wrap lg:items-center lg:gap-x-6 lg:gap-y-3">
         <WordFilter
           label="Type"
           options={(["all", ...SECTION_SLUGS] as MediaFilter[]).map((f) => ({
@@ -123,7 +124,7 @@ export default function SharedBacklogPage() {
           }))}
           value={mediaFilter}
           onChange={setMediaFilter}
-          className="lg:min-w-0"
+          className="lg:min-w-0 lg:flex-[1_1_20rem]"
         />
         <Segmented
           label="Status"
@@ -131,7 +132,7 @@ export default function SharedBacklogPage() {
           options={STATUS_OPTIONS}
           value={statusFilter}
           onChange={setStatusFilter}
-          className="mt-2 max-[359px]:[&_.seg-item]:px-0 sm:max-w-md lg:mt-0 lg:w-84 lg:shrink-0"
+          className="mt-2 max-[359px]:[&_.seg-item]:px-0 sm:max-w-md lg:mt-0 lg:w-84 lg:max-w-full"
         />
       </div>
 
@@ -175,6 +176,6 @@ export default function SharedBacklogPage() {
         onClose={() => setSelectedId(null)}
         onChanged={load}
       />
-    </>
+    </div>
   );
 }

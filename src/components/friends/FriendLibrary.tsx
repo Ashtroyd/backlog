@@ -11,6 +11,7 @@ import {
 import type { BacklogItem, Profile } from "@/lib/types";
 import { ItemCard } from "@/components/ItemCard";
 import { WordFilter } from "@/components/ui/Controls";
+import { SectionHeading } from "@/components/ui/List";
 import { FriendItemModal } from "./FriendItemModal";
 import { TILE_GRID } from "./parts";
 
@@ -59,7 +60,8 @@ export function FriendLibrary({
   }
 
   return (
-    <div>
+    <section>
+      <SectionHeading>Library</SectionHeading>
       <WordFilter
         label={`${profile.display_name}'s library`}
         options={available.map((s) => ({ value: s, label: SECTIONS[s].label, count: counts[s] }))}
@@ -87,6 +89,6 @@ export function FriendLibrary({
         mine={mineForSelected}
         onClose={() => setOpenId(null)}
       />
-    </div>
+    </section>
   );
 }

@@ -53,8 +53,8 @@ export function PosterWall({
 
   return (
     <section aria-labelledby="poster-wall-heading">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="min-w-0">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-[1_1_6rem]">
           <h2 id="poster-wall-heading" className="type-heading break-words text-ink">
             {heading}
           </h2>
@@ -69,7 +69,7 @@ export function PosterWall({
             ]}
             value={sort}
             onChange={setSort}
-            className="w-[11.25rem] shrink-0"
+            className="w-[11.25rem] max-w-full shrink-0"
           />
         )}
       </div>
