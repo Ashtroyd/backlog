@@ -2,6 +2,8 @@
  * Run: node tests/support/review-server.mjs
  * Then: NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101 NEXT_PUBLIC_SUPABASE_ANON_KEY=review-only npm run dev -- --port 3100
  * Browse http://127.0.0.1:3102; sign in with reviewer@example.test / review-only.
+ * REVIEW_SAMPLE=1 swaps the small test library for a full invented one, with
+ * posters and friends (see .claude/skills/previewing-full-pages).
  */
 import http from "node:http";
 import net from "node:net";
@@ -160,6 +162,12 @@ let goals = [];
 let steamLinks = [];
 let steamPlaytime = [];
 let steamPrivate = false;
+/** Tables only the sample library fills; without it they answer with nothing. */
+let tables = {};
+const sample = process.env.REVIEW_SAMPLE
+  ? await import("../../.claude/skills/previewing-full-pages/scripts/sample.mjs")
+  : null;
+if (sample) ({ items, goals, diaryEntries, watchSessions, tables } = sample.sampleState(base, profile));
 // A stand-in Steam library: one game in the review library and played
 // long ago, one waiting in the backlog, and two not in the library.
 const daysAgo = (n) => Math.floor(Date.now() / 1000) - n * 86400;
@@ -195,6 +203,7 @@ function matches(row, params) {
       return false;
     if (filter.startsWith("neq.") && String(row[key]) === filter.slice(4))
       return false;
+    if (filter === "is.null" && row[key] != null) return false;
     if (filter.startsWith("gte.") && !(String(row[key]) >= filter.slice(4))) return false;
     if (filter.startsWith("lte.") && !(String(row[key]) <= filter.slice(4))) return false;
     if (filter.startsWith("lt.") && !(row[key] != null && String(row[key]) < filter.slice(3))) return false;
@@ -433,6 +442,15 @@ http
       });
     }
     if (url.pathname === "/auth/v1/user") return json(res, user);
+    const table = tables[url.pathname.replace("/rest/v1/", "")];
+    if (table) {
+      const rows = table.filter((row) => matches(row, url.searchParams));
+      if (req.method === "PATCH") {
+        const patch = await body(req);
+        for (const row of rows) Object.assign(row, patch);
+      }
+      return json(res, req.headers.accept?.includes("object") ? (rows[0] ?? null) : rows);
+    }
     if (url.pathname === "/rest/v1/profiles")
       return json(
         res,
@@ -495,6 +513,13 @@ const searchFixtures = {
 };
 const proxy = http
   .createServer((req, res) => {
+    if (sample) {
+      const url = new URL(req.url, "http://proxy");
+      const art = sample.posterFor(url.pathname.match(/^\/sample-posters\/([a-z0-9-]+)\.svg$/)?.[1]);
+      if (art) { res.writeHead(200, { "Content-Type": "image/svg+xml" }); return res.end(art); }
+      const answer = sample.sampleApi(url.pathname, url.searchParams);
+      if (answer) return json(res, answer);
+    }
     if (req.url.startsWith("/api/episodes/catalogue")) return json(res, {
       episodes: Array.from({ length: 8 }, (_, i) => ({ ordinal: i + 1, season: i < 4 ? 1 : 2, number: i % 4 + 1, title: `Chapter ${i + 1}` })),
     });
