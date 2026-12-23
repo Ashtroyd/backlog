@@ -50,6 +50,7 @@ import { GoalSheet, GoalsCard, useGoalYear } from "./Goals";
 import { SteamSuggestions } from "./Steam";
 import { SkeletonShelves } from "./AppSkeleton";
 import { readUserCache, writeUserCache } from "@/lib/boot-cache";
+import { onSteamChange } from "@/lib/steam-client";
 import { useOnline } from "@/lib/use-online";
 import { ChevronRightIcon, PlusIcon } from "./icons";
 
@@ -305,6 +306,14 @@ export default function Home() {
 
   // Offline, the cached shelves stand; coming back online refreshes them.
   const online = useOnline();
+
+  // A Steam sync puts the games just played at the front of Continue.
+  useEffect(() => {
+    if (!myId) return;
+    return onSteamChange(() => {
+      fetchContinueItems(myId, 24).then(setContinueItems).catch(() => {});
+    });
+  }, [myId]);
 
   useEffect(() => {
     if (!myId || !online) return;

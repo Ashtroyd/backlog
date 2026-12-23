@@ -469,6 +469,8 @@ http
         return json(res, []);
       }
       let data = matched;
+      const newest = url.searchParams.get("order")?.match(/^(created_at|updated_at)\.desc/)?.[1];
+      if (newest) data = [...data].sort((a, b) => Date.parse(b[newest]) - Date.parse(a[newest]));
       if (url.searchParams.has("or"))
         data = data.filter((i) => i.review || i.current_thoughts);
       if (url.searchParams.has("limit"))

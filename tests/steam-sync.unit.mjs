@@ -10,7 +10,7 @@ const toUrl = async (path, replace = {}) => {
 };
 const titleUrl = await toUrl("../src/lib/game-title.ts");
 const { baseTitle } = await import(titleUrl);
-const { planSteamSync, planSteamImport, steamSuggestions, syncSummary, MAX_ENTRY_MINUTES } =
+const { lastPlayedByItem, sortByRecentPlay, planSteamSync, planSteamImport, steamSuggestions, syncSummary, MAX_ENTRY_MINUTES } =
   await import(await toUrl("../src/lib/steam-sync.ts", { '"./game-title"': JSON.stringify(titleUrl) }));
 
 const unix = (iso) => Date.parse(iso) / 1000;
@@ -140,4 +140,34 @@ test("sync summary adds pauses and returns to Playing", () => {
     "Steam: logged 45m of Celeste; Celeste back to Playing; paused 2 games (not played in 2 weeks)",
   );
   assert.equal(syncSummary([{ title: "Hades", minutes: 60 }], { recent: true }), "Steam: logged 1h of Hades from the last two weeks");
+});
+
+test("the game played last is logged last, so it ends up most recent", () => {
+  const plan = planSteamSync(
+    [game("10", 160, "2026-12-18T20:00:00Z"), game("20", 1600, "2026-12-16T20:00:00Z"), game("30", 30, "2026-12-17T20:00:00Z")],
+    [row("10", 100), row("20", 100), row("30", 0)],
+    [item("a", "10"), item("b", "20"), item("c", "30")],
+    "2026-12-18",
+  );
+  assert.deepEqual(plan.entries.map((e) => [e.itemId, e.minutes]), [["b", 1440], ["b", 60], ["c", 30], ["a", 60]]);
+});
+
+test("the library puts recently played games first, then recently added", () => {
+  const library = [
+    { ...item("new", "1"), created_at: "2026-12-10T00:00:00Z" },
+    { ...item("old-never", "2"), created_at: "2026-01-02T00:00:00Z" },
+    { ...item("old-played", "3"), created_at: "2026-01-01T00:00:00Z" },
+    { ...item("by-title", "tt9", { title: "Hollow Knight" }), created_at: "2025-01-01T00:00:00Z" },
+    { ...item("added-after", "5"), created_at: "2026-12-01T00:00:00Z" },
+  ];
+  const played = lastPlayedByItem([
+    { appid: "3", name: "Three", last_played: "2026-12-20T10:00:00+00:00" },
+    { appid: "99", name: "Hollow Knight\u2122", last_played: "2026-12-19T10:00:00+00:00" },
+    { appid: "5", name: "Five", last_played: "2020-01-01T00:00:00+00:00" },
+    { appid: "2", name: "Two", last_played: null },
+    { appid: "77", name: "Not in the library", last_played: "2026-12-21T00:00:00+00:00" },
+  ], library);
+  assert.deepEqual([...played.keys()].sort(), ["added-after", "by-title", "old-played"]);
+  assert.deepEqual(sortByRecentPlay(library, played).map((i) => i.id), ["old-played", "by-title", "new", "added-after", "old-never"]);
+  assert.deepEqual(sortByRecentPlay(library, new Map()).map((i) => i.id), ["new", "added-after", "old-never", "old-played", "by-title"], "no Steam data: by date added");
 });

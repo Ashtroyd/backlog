@@ -129,6 +129,7 @@ npm run lint    # eslint
 - **On hold** pauses a game or show without clearing progress; paused titles leave Continue. MyAnimeList imports preserve this status.
 - **Continue** shows episodes or hours played, with a quick +1 episode button. The editor also accepts typed episode counts.
 - **Library organisation** includes grid/list views, bulk status changes, live-service and cleanup filters. Search, filters, sort and view are stored in the URL.
+- **Games you play on Steam move to the top.** With Steam linked, the Games library sorts by "Recently played or added" using Steam's last-played dates; "Recently added" is still in the view menu. Continue on Up Next reorders as soon as a sync finishes.
 - **Import preview** can skip playtests, known utilities and possible same-title duplicates. Steam imports default to Backlog and preserve playtime; choose Playing explicitly when appropriate.
 - **Editing** preserves drafts after failed saves, warns before discarding changes, and groups secondary actions under More actions. Recent reviews have room for an excerpt.
 

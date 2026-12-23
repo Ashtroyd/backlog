@@ -10,6 +10,7 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { offlineGet, offlineSet } from "./offline-store";
+import { onSteamChange } from "./steam-client";
 import { useOnline } from "./use-online";
 import type { WatchInput } from "./watch-history";
 import type { DiaryInput } from "./diary";
@@ -245,6 +246,13 @@ export function useBacklog(mediaType: MediaType) {
 
   const online = useOnline();
 
+  // A Steam sync changes hours and statuses on the server: read them again.
+  const [steamVersion, setSteamVersion] = useState(0);
+  useEffect(
+    () => (mediaType === "game" ? onSteamChange(() => setSteamVersion((v) => v + 1)) : undefined),
+    [mediaType],
+  );
+
   useEffect(() => {
     if (!userId) return undefined;
     let alive = true;
@@ -297,7 +305,7 @@ export function useBacklog(mediaType: MediaType) {
     return () => {
       alive = false;
     };
-  }, [userId, mediaType, online]);
+  }, [userId, mediaType, online, steamVersion]);
 
   const add = useCallback(
     async (input: AddInput): Promise<{ error: string | null }> => {

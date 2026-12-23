@@ -63,7 +63,9 @@ export async function runSteamSync(
   // meanwhile wins.
   for (const [moves, from, to] of [[plan.resume, "on_hold", "in_progress"], [plan.pause, "in_progress", "on_hold"]] as const) {
     for (const { itemId } of moves) {
-      const { error } = await db.from("items").update({ status: to, updated_at: stamp })
+      // A resumed game was just stamped by its logged session; an older stamp
+      // here would drop it behind the other games in this sync.
+      const { error } = await db.from("items").update(to === "on_hold" ? { status: to, updated_at: stamp } : { status: to })
         .eq("id", itemId).eq("user_id", userId).eq("status", from);
       if (error) throw new Error("status_write_failed");
     }

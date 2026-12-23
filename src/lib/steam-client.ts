@@ -95,6 +95,12 @@ async function all<T>(query: (from: number, to: number) => PromiseLike<{ data: u
   }
 }
 
+/** When each Steam game was last played, as of the last sync. */
+export type PlayedRow = Pick<PlaytimeRow, "appid" | "name" | "last_played">;
+export const loadPlayed = (userId: string) =>
+  all<PlayedRow>((from, to) => supabase.from("steam_playtime").select("appid,name,last_played")
+    .eq("user_id", userId).order("appid").range(from, to));
+
 const libraryGames = (userId: string) =>
   all<{ external_id: string; title: string }>((from, to) => supabase.from("items").select("id,external_id,title")
     .eq("user_id", userId).eq("media_type", "game").order("id").range(from, to));
