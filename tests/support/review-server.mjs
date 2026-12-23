@@ -267,7 +267,9 @@ http
       const { appid, minutes } = await body(req);
       const game = steamGames.find((g) => String(g.appid) === String(appid));
       game.playtime_forever += minutes;
-      game.rtime_last_played = Math.floor(Date.now() / 1000);
+      // Steam counts in whole seconds: round up, and never repeat one, so a quick run keeps its order.
+      const newest = Math.max(...steamGames.map((g) => g.rtime_last_played ?? 0));
+      game.rtime_last_played = Math.max(Math.ceil(Date.now() / 1000), newest + 1);
       return json(res, game);
     }
     if (url.pathname === "/__review/steam-idle" && req.method === "POST") {
