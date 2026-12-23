@@ -17,10 +17,14 @@ export type YearStory = {
   byType: Record<MediaType, number>;
   byMonth: number[];
   busiestMonth: number | null;
-  /** Hours from game sessions in the diary; null when none were logged. */
-  hoursLogged: number | null;
-  /** Hours recorded on the games finished this year, as a fallback. */
-  hoursOnFinishedGames: number;
+  /**
+   * Hours played, game by game: this year's diary sessions, or the hours on a
+   * game finished this year when that's more (play from before it was logged).
+   * Null when neither has any.
+   */
+  hoursPlayed: number | null;
+  /** Where hoursPlayed came from, to say so next to the number. */
+  hoursFrom: "logged" | "finished" | "both" | null;
   episodesWatched: number;
   activeDays: number;
   busiestDay: { date: string; count: number } | null;
@@ -41,7 +45,7 @@ const utcYear = (iso: string) => new Date(iso).getUTCFullYear();
 export function buildYearStory(
   year: number,
   items: StoryItem[],
-  entries: Pick<DiaryEntry, "logged_on" | "minutes">[],
+  entries: Pick<DiaryEntry, "item_id" | "logged_on" | "minutes">[],
   sessions: Pick<DiaryWatchSession, "watched_on" | "episodes">[],
 ): YearStory {
   const inYear = (date: string) => date.startsWith(`${year}-`);
@@ -61,10 +65,16 @@ export function buildYearStory(
   const most = Math.max(...byMonth);
   const busiestMonth = most > 0 ? byMonth.indexOf(most) : null;
 
-  const minutes = yearEntries.reduce((n, e) => n + (e.minutes ?? 0), 0);
-  const hoursOnFinishedGames = Math.round(
-    finished.filter((i) => i.media_type === "game").reduce((n, i) => n + (i.hours_played ?? 0), 0) * 10,
-  ) / 10;
+  const loggedHours = new Map<string, number>();
+  for (const e of yearEntries) if (e.minutes) loggedHours.set(e.item_id, (loggedHours.get(e.item_id) ?? 0) + e.minutes / 60);
+  const gameHours = new Map(loggedHours);
+  const fromFinished = new Set<string>();
+  for (const i of finished) {
+    if (i.media_type !== "game" || (i.hours_played ?? 0) <= (loggedHours.get(i.id) ?? 0)) continue;
+    gameHours.set(i.id, i.hours_played!);
+    fromFinished.add(i.id);
+  }
+  const hoursPlayed = Math.round([...gameHours.values()].reduce((n, h) => n + h, 0) * 10) / 10;
 
   const perDay = new Map<string, number>();
   const bump = (date: string) => perDay.set(date, (perDay.get(date) ?? 0) + 1);
@@ -101,8 +111,8 @@ export function buildYearStory(
     byType,
     byMonth,
     busiestMonth,
-    hoursLogged: minutes > 0 ? Math.round((minutes / 60) * 10) / 10 : null,
-    hoursOnFinishedGames,
+    hoursPlayed: hoursPlayed > 0 ? hoursPlayed : null,
+    hoursFrom: hoursPlayed <= 0 ? null : !fromFinished.size ? "logged" : fromFinished.size < gameHours.size ? "both" : "finished",
     episodesWatched: yearSessions.reduce((n, s) => n + s.episodes.length, 0),
     activeDays: perDay.size,
     busiestDay,

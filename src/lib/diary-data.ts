@@ -3,7 +3,7 @@ import { monthRange, type DiaryEntry, type DiaryItem, type DiaryWatchSession } f
 
 const PAGE = 1000;
 
-async function all<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>): Promise<T[]> {
+export async function all<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>): Promise<T[]> {
   const rows: T[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await query(offset, offset + PAGE - 1);

@@ -29,8 +29,13 @@ Auth) for cross-device sync. Deploys to Vercel.
 - **Top Picks** — a monthly, manually-curated highlight reel per section.
 - **Monthly recap** — recorded completions, current favourites and scores,
   with a downloadable PNG card that excludes private titles and notes.
-  Find it on Up Next or in Account. Months use UTC completion dates, not
-  inferred playtime; editing the library may change a recap.
+  Find it on Up Next or in Account. Months use UTC completion dates; editing
+  the library may change a recap.
+- **Time played in recaps** — the monthly recap and Year in Backlog list your
+  most played games from diary sessions, including those synced from Steam.
+  Steam shares only all-time hours and a last-played date, so play from before
+  it was linked is listed separately with all-time hours and never added to a
+  month's total.
 - **Trending** — what's currently popular per section, from the same free
   sources used for search.
 - **Command palette** — `Cmd`/`Ctrl`+`K` to jump anywhere or add a title fast.

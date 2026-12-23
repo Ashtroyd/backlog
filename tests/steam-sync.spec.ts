@@ -116,8 +116,21 @@ test('link Steam, catch up two weeks, match by title, add and import games, auto
   await sheet.getByRole('button', { name: 'Sync Now' }).click();
   await expect(page.getByText('Steam: logged 45m of Hollow Knight')).toBeVisible();
   await expect.poll(async () => (await opened(page)).slice(0, 2)).toEqual(['Hollow Knight', 'Beast of Reincarnation']);
+  const portalThisYear = new Date(Date.now() - 200 * 86400_000).getUTCFullYear() === new Date().getUTCFullYear();
   await page.goto('/games?sort=title');
   await expect.poll(async () => (await opened(page))[0]).toBe('3DMark');
+  // Synced sessions count towards the month and the year, on the page and the card.
+  await page.goto('/recap');
+  const played = page.getByRole('region', { name: 'Time played' });
+  for (const title of ['Hollow Knight', 'Beast of Reincarnation']) {
+    await expect(played.getByRole('listitem').filter({ hasText: title })).toBeVisible();
+  }
+  await expect(page.getByRole('img', { name: /played across \d games?\. Most played: / })).toBeVisible();
+  await page.goto('/year');
+  await expect(played.getByRole('listitem').filter({ hasText: 'Hollow Knight' })).toBeVisible();
+  // Portal 2 was last played before any sync: all-time hours, not this period's.
+  await expect(played.getByText(/Portal 2/)).toHaveCount(portalThisYear ? 1 : 0);
+
   await page.goto('/games');
   await page.getByRole('button', { name: /Account & Settings/ }).click();
   await page.getByRole('button', { name: 'Steam Playtime Sync' }).click();
