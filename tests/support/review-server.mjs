@@ -215,6 +215,16 @@ function matches(row, params) {
   }
   return true;
 }
+/** The two shapes the app sends as `or`: "(a.eq.1,b.eq.1)" and "(and(a.eq.1,b.eq.2),and(…))". */
+function matchesEither(row, or) {
+  if (!or) return true;
+  const all = (list) => list.split(",").every((part) => {
+    const [, key, value] = /^(\w+)\.eq\.(.*)$/.exec(part) ?? [];
+    return !key || String(row[key]) === value;
+  });
+  const pairs = [...or.matchAll(/and\(([^)]*)\)/g)].map((m) => m[1]);
+  return (pairs.length ? pairs : or.slice(1, -1).split(",")).some(all);
+}
 http
   .createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
@@ -280,7 +290,7 @@ http
       const isLinks = url.pathname.endsWith("steam_links");
       const table = isLinks ? steamLinks : steamPlaytime;
       const key = (r) => isLinks ? r.user_id : `${r.user_id}:${r.appid}`;
-      const matched = table.filter((row) => matches(row, url.searchParams));
+      const matched = table.filter((row) => matches(row, url.searchParams) && matchesEither(row, url.searchParams.get("or")));
       if (req.method === "POST") {
         const input = await body(req);
         for (const row of Array.isArray(input) ? input : [input]) {
