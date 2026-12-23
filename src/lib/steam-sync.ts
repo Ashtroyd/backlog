@@ -57,8 +57,8 @@ const roundHours = (minutes: number) => Math.round((minutes / 60) * 10) / 10;
  * added from elsewhere (an IMDb id) matches by normalised name, but only
  * when exactly one game on each side has that name.
  */
-export function matchLibrary(games: Pick<SteamGame, "appid" | "name">[], library: SyncItem[]): Map<string, SyncItem> {
-  const matched = new Map<string, SyncItem>();
+export function matchLibrary<T extends Pick<SyncItem, "id" | "external_id" | "title">>(games: Pick<SteamGame, "appid" | "name">[], library: T[]): Map<string, T> {
+  const matched = new Map<string, T>();
   const used = new Set<string>();
   const owned = new Set(games.map((g) => g.appid));
   for (const item of library) {
@@ -67,8 +67,8 @@ export function matchLibrary(games: Pick<SteamGame, "appid" | "name">[], library
       used.add(item.id);
     }
   }
-  const count = <T,>(list: T[], key: (t: T) => string) => {
-    const m = new Map<string, T[]>();
+  const count = <U,>(list: U[], key: (u: U) => string) => {
+    const m = new Map<string, U[]>();
     for (const t of list) m.set(key(t), [...(m.get(key(t)) ?? []), t]);
     return m;
   };
@@ -147,7 +147,31 @@ export function planSteamSync(
     const afterLog = Math.round(((item.hours_played ?? 0) + (delta > 0 ? delta / 60 : 0)) * 10) / 10;
     if (steamHours > afterLog) plan.hours.push({ itemId: item.id, hours: steamHours });
   }
+  // Logging a session makes a title the most recent one, so the game played
+  // last is logged last. (The sort is stable: a split session stays in order.)
+  const playedAt = new Map(games.map((g) => [g.appid, g.lastPlayed]));
+  plan.entries.sort((a, b) => playedAt.get(a.appid)! - playedAt.get(b.appid)!);
   return plan;
+}
+
+/** When Steam last saw each library game played (item id → ISO time). */
+export function lastPlayedByItem(
+  rows: Pick<PlaytimeRow, "appid" | "name" | "last_played">[],
+  library: Pick<SyncItem, "id" | "external_id" | "title">[],
+): Map<string, string> {
+  const played = new Map(rows.map((r) => [r.appid, r.last_played]));
+  const out = new Map<string, string>();
+  for (const [appid, item] of matchLibrary(rows, library)) {
+    const at = played.get(appid);
+    if (at) out.set(item.id, at);
+  }
+  return out;
+}
+
+/** Newest first, counting a game as new when it was added or last played, whichever is later. */
+export function sortByRecentPlay<T extends { id: string; created_at: string }>(items: T[], played: Map<string, string>): T[] {
+  const at = new Map(items.map((i) => [i.id, Math.max(Date.parse(i.created_at) || 0, Date.parse(played.get(i.id) ?? "") || 0)]));
+  return [...items].sort((a, b) => at.get(b.id)! - at.get(a.id)!);
 }
 
 /** "Playing on Steam": recently played, not dismissed, not already in the library (by id or title). */

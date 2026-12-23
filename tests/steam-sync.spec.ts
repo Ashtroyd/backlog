@@ -101,6 +101,27 @@ test('link Steam, catch up two weeks, match by title, add and import games, auto
   expect((await beast()).status).toBe('in_progress');
   expect(await steamEntries()).toHaveLength(4);
 
+  // What was just played moves to the front, without a reload: on Up Next…
+  const opened = (scope: typeof sheet | typeof page) => scope.getByRole('button', { name: /^Open / })
+    .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')!.slice(5)));
+  await expect.poll(async () => (await opened(page))[0]).toBe('Beast of Reincarnation');
+  await sheet.getByRole('button', { name: 'Close Steam' }).click();
+  // …and in the Games library, where it's the default order.
+  await page.goto('/games');
+  await expect.poll(async () => (await opened(page))[0]).toBe('Beast of Reincarnation');
+  await request.post(`${api}/__review/steam-play`, { data: { appid: 367520, minutes: 45 } });
+  await request.post(`${api}/__review/steam-rewind`);
+  await page.getByRole('button', { name: /Account & Settings/ }).click();
+  await page.getByRole('button', { name: 'Steam Playtime Sync' }).click();
+  await sheet.getByRole('button', { name: 'Sync Now' }).click();
+  await expect(page.getByText('Steam: logged 45m of Hollow Knight')).toBeVisible();
+  await expect.poll(async () => (await opened(page)).slice(0, 2)).toEqual(['Hollow Knight', 'Beast of Reincarnation']);
+  await page.goto('/games?sort=title');
+  await expect.poll(async () => (await opened(page))[0]).toBe('3DMark');
+  await page.goto('/games');
+  await page.getByRole('button', { name: /Account & Settings/ }).click();
+  await page.getByRole('button', { name: 'Steam Playtime Sync' }).click();
+
   // Private profile: say how to fix it.
   await request.post(`${api}/__review/steam-private`, { data: { private: true } });
   await request.post(`${api}/__review/steam-rewind`);
@@ -113,5 +134,5 @@ test('link Steam, catch up two weeks, match by title, add and import games, auto
   await expect(sheet.getByRole('button', { name: 'Link Steam', exact: true })).toBeVisible();
   const after = await state();
   expect([after.steamLinks.length, after.steamPlaytime.length], JSON.stringify({ links: after.steamLinks, playtime: after.steamPlaytime.length })).toEqual([0, 0]);
-  expect(await steamEntries()).toHaveLength(4);
+  expect(await steamEntries()).toHaveLength(5);
 });

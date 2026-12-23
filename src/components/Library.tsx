@@ -21,6 +21,8 @@ import { ItemCard } from "./ItemCard";
 import { SegmentedNav } from "./SegmentedNav";
 import { CoverImage } from "./CoverImage";
 import { StarRating } from "./StarRating";
+import { lastPlayedByItem, sortByRecentPlay } from "@/lib/steam-sync";
+import { useSteamPlayed } from "@/lib/use-steam-played";
 import { rememberSection } from "@/lib/last-section";
 import { onAddTitle } from "@/lib/shortcut-bus";
 import {
@@ -46,7 +48,7 @@ import { nextWatchEpisodes } from "@/lib/watch-history";
 const IMPORTABLE_MEDIA_TYPES = new Set(["game", "anime", "movie", "series"]);
 
 type Filter = "all" | ItemStatus;
-type Sort = "added" | "rating" | "title" | "release";
+type Sort = "played" | "added" | "rating" | "title" | "release";
 
 const SCOPES: { value: string; label: string; gameOnly?: boolean }[] = [
   { value: "all", label: "All Titles" },
@@ -57,15 +59,19 @@ const SCOPES: { value: string; label: string; gameOnly?: boolean }[] = [
 ];
 
 const SORTS: { value: Sort; label: string }[] = [
+  // Games with Steam linked only (and the default there).
+  { value: "played", label: "Recently played or added" },
   { value: "added", label: "Recently added" },
   { value: "rating", label: "Highest rated" },
   { value: "title", label: "Title A–Z" },
   { value: "release", label: "Release year" },
 ];
 
-function sortItems(list: BacklogItem[], sort: Sort): BacklogItem[] {
+function sortItems(list: BacklogItem[], sort: Sort, played: Map<string, string>): BacklogItem[] {
   const out = [...list];
   switch (sort) {
+    case "played":
+      return sortByRecentPlay(out, played);
     case "rating":
       out.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
       break;
@@ -119,9 +125,13 @@ export default function Library({
     : "all";
   const query = params.get("q") ?? "";
   const rawSort = params.get("sort");
-  const sort: Sort = SORTS.some((s) => s.value === rawSort)
+  const steamPlayed = useSteamPlayed(section.mediaType === "game");
+  const played = useMemo(() => lastPlayedByItem(steamPlayed, items), [steamPlayed, items]);
+  const defaultSort: Sort = steamPlayed.length ? "played" : "added";
+  const sorts = SORTS.filter((s) => s.value !== "played" || steamPlayed.length > 0);
+  const sort: Sort = sorts.some((s) => s.value === rawSort)
     ? (rawSort as Sort)
-    : "added";
+    : defaultSort;
   const view = params.get("view") === "list" ? "list" : "grid";
   const scope = params.get("scope") ?? "all";
   const [selecting, setSelecting] = useState(false);
@@ -142,7 +152,7 @@ export default function Library({
   }
   const setFilter = (value: Filter) => setParam("status", value, "all");
   const setQuery = (value: string) => setParam("q", value);
-  const setSort = (value: Sort) => setParam("sort", value, "added");
+  const setSort = (value: Sort) => setParam("sort", value, defaultSort);
 
   function toggleItem(id: string) {
     setChecked((prev) => {
@@ -330,6 +340,7 @@ export default function Library({
                   : true,
       ),
     sort,
+    played,
   );
   const selected = items.find((i) => i.id === selectedId) ?? null;
   const filters: Filter[] = ["all", ...STATUS_ORDER];
@@ -422,7 +433,7 @@ export default function Library({
               },
             },
           ],
-          SORTS.map((o) => ({
+          sorts.map((o) => ({
             label: o.label,
             checked: sort === o.value,
             onSelect: () => setSort(o.value),
