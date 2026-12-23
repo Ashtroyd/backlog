@@ -125,10 +125,9 @@ menus, widgets and Live Activities. Sharing uses `navigator.share`, with a downl
 4. The tab bar and top bar over the lightest and darkest posters.
 5. Widths 320, 390, 430, 700, 834 and 1280, and a short landscape phone.
 6. Back, scroll position, filters and typed text survive leaving and returning.
-7. **Windows**: `-apple-system` doesn't exist there, so the next font in `--font` is what people
-   see. Check it with that font forced, look for wrapping and clipped descenders, and check that
-   always-visible scrollbars don't shift or cover anything.
+7. **Windows**: people see Inter (`src/app/fonts`), as does Playwright on Linux. Look for wrapping and
+   clipped descenders, and check that always-visible scrollbars don't shift or cover anything.
 8. Screen reader order and names, by reading the markup if no device is to hand.
 
-Playwright on Linux has neither San Francisco nor Segoe UI, and can't show Safari's bars, the keyboard
+Playwright on Linux shows Inter but has no San Francisco, and can't show Safari's bars, the keyboard
 or the notch. Say so, and list "needs a real iPhone" and "needs a real Windows PC" with exact steps.

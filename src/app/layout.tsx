@@ -35,6 +35,8 @@ export const viewport = {
   ],
 };
 
+// Runs before first paint: picks San Francisco over Inter (globals.css).
+const fontScript = `(function(){try{if(/Mac|iPhone|iPad|iPod/.test(navigator.platform))document.documentElement.setAttribute('data-apple','');}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -49,7 +51,7 @@ export default function RootLayout({
       className="h-full"
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: fontScript + themeScript }} />
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body className="min-h-full">

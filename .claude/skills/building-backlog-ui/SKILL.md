@@ -36,10 +36,16 @@ Use these before writing your own. CSS classes are in `globals.css`; utilities o
 | --- | --- |
 | Page title | `<PageHeader title eyebrow subtitle back={{label, href}} actions toolbar>` from `ui/PageHeader`: first child of the page's outermost element, no top padding above it. Phone: `actions` join the bell and avatar. `toolbar` is desktop only and makes the header stick. A page without it still gets the bell and avatar on a row above |
 | Phone or desktop in JS | `useIsDesktop()` from `ui/PageHeader` (1024 px) |
-| Button | `btn` (grey) + `btn-prominent` (one per screen), `btn-destructive`, `btn-large`; `btn-plain` for orange words; `btn-round` with an icon and `aria-label` |
+| Button | `btn` (grey) + `btn-prominent` (one per screen), `btn-destructive`, `btn-large`; disabled prominent turns grey by itself, so no `disabled:opacity-*`; `btn-plain` for orange words; `btn-round` with an icon and `aria-label` |
 | Section title | `<SectionHeading trailing>` from `ui/List` |
 | Grouped rows | `<ListGroup heading trailing footnote>` with `<ListRow icon poster title detail trailing opens href onClick htmlFor>`; by hand, `list-group` and `list-row` (`--inset` is where its hairline starts) |
-| End of a row | `value-field` on a date or number input, `<PullDown>` for a select, `switch` on a checkbox |
+| End of a row | `value-field` on a date or number input, `<PullDown>` for a select, `switch` on a checkbox or `role="switch"` button (green when on) |
+| Form row | In a `list-group`: `form-row` on a `<label>` or `<div>`, holding `form-label` then the control, pushed right. Never a small label above a filled box |
+| Words in a form | `form-row` with `data-text`, and `form-value` on the bare `<input>`; the values line up |
+| Choice, date or number in a form | `<PullDown>` for a select (up/down chevrons); `value-field` on a date or number input |
+| Long text | `<div className="form-text"><textarea className="form-area" /></div>` in a `list-group` |
+| Action row | `form-action` on a button, link or file `<label>`; add `btn-destructive` for red |
+| Note under a group | `form-foot`, or `footnote` on `<ListGroup>` |
 | Fields | `field` on an input, select or textarea; `<SearchField value onValueChange>` |
 | Choices | `<Segmented label options value onChange>`; `<SegmentedNav>` for links; `<WordFilter>` for words with counts |
 | Posters in a row | `shelf` with `[--shelf-w:8rem]` |

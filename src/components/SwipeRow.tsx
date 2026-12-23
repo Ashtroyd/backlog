@@ -120,7 +120,7 @@ export function SwipeRow({
           dragged.current = false;
         }}
         style={{ x, touchAction: "pan-y" }}
-        className="relative bg-paper"
+        className="relative bg-group"
       >
         {children}
       </motion.div>
@@ -150,7 +150,7 @@ function ActionButton({
       style={{ width }}
       className={`absolute inset-y-0 flex items-center overflow-hidden text-white ${
         side === "left" ? "left-0 justify-start" : "right-0 justify-end"
-      } ${action.tone === "danger" ? "bg-danger" : "bg-accent-fill"}`}
+      } ${action.tone === "danger" ? "bg-danger-fill" : "bg-accent-fill"}`}
     >
       <span className="flex w-[84px] shrink-0 flex-col items-center gap-1 text-caption2 font-semibold">
         {action.icon}

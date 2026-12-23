@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { useAuth } from "@/lib/backlog-store";
 import { fetchSharedBacklog, type SharedEntry, type SharedStatus } from "@/lib/shared-backlog";
 import { SECTIONS, SECTION_SLUGS, type SectionSlug } from "@/lib/sections";
@@ -10,9 +10,18 @@ import { AddSharedModal } from "./AddSharedModal";
 import { SharedItemCard } from "./SharedItemCard";
 import { SharedItemDetailModal } from "./SharedItemDetailModal";
 import { FriendsTabs } from "../FriendsTabs";
+import { Segmented, WordFilter } from "../ui/Controls";
+import { EmptyState } from "../ui/Feedback";
+import { useIsDesktop } from "../ui/PageHeader";
+import { TILE_GRID, TileShapes } from "../friends/parts";
 
 type MediaFilter = "all" | SectionSlug;
 type StatusFilter = "all" | SharedStatus;
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "planned", label: "Planned" },
+  { value: "completed", label: "Done together" },
+];
 
 export default function SharedBacklogPage() {
   const { session } = useAuth();
@@ -21,6 +30,7 @@ export default function SharedBacklogPage() {
   const [entries, setEntries] = useState<SharedEntry[] | null>(null);
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const desktop = useIsDesktop();
   const [addOpen, setAddOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -66,137 +76,98 @@ export default function SharedBacklogPage() {
 
   return (
     <>
-      <FriendsTabs active="shared" />
-      <header className="mt-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="font-display text-xl font-bold tracking-tight text-ink">
-            Shared Backlog
-          </h2>
-          <p className="mt-1.5 text-sm text-muted">
-            {entries === null
-              ? " "
-              : entries.length === 0
-                ? "Nothing here yet"
-                : `${entries.length} title${entries.length === 1 ? "" : "s"} planned with friends`}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setAddOpen(true)}
-          className="flex items-center gap-1.5 rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-accent-fill-hover"
-        >
-          <PlusIcon className="h-4 w-4" />
-          Add to shared backlog
-        </button>
-      </header>
-
-      <div className="mt-6 flex flex-wrap gap-1.5">
-        {(["all", ...SECTION_SLUGS] as MediaFilter[]).map((f) => {
-          const active = mediaFilter === f;
-          return (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setMediaFilter(f)}
-              className={`relative rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
-                active ? "text-paper" : "text-muted hover:bg-ivory hover:text-ink"
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="shared-media-pill"
-                  className="absolute inset-0 rounded-full bg-ink"
-                  transition={{ type: "spring", duration: 0.45, bounce: 0.15 }}
-                />
-              )}
-              <span className="relative">
-                {f === "all" ? "All" : SECTIONS[f].label}{" "}
-                <span className={active ? "text-paper/60" : "text-muted"}>{counts[f]}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {(["all", "planned", "completed"] as StatusFilter[]).map((f) => {
-          const active = statusFilter === f;
-          const label = f === "all" ? "All" : f === "planned" ? "Planned" : "Done together";
-          return (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setStatusFilter(f)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                active
-                  ? "border-line-strong bg-ivory text-ink"
-                  : "border-line text-muted hover:bg-ivory"
-              }`}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-
-      {entries === null ? (
-        <div className="grid grid-cols-2 gap-x-5 gap-y-8 pt-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="animate-pulse" style={{ animationDelay: `${i * 80}ms` }}>
-              <div className="aspect-[2/3] rounded-xl bg-ivory" />
-              <div className="mt-2.5 h-3.5 w-3/4 rounded bg-ivory" />
-              <div className="mt-1.5 h-3 w-1/2 rounded bg-ivory" />
-            </div>
-          ))}
-        </div>
-      ) : visible.length === 0 ? (
-        <motion.div
-          key="empty"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col items-center py-24 text-center"
-        >
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-ivory font-display text-2xl text-accent">
-            ✦
-          </div>
-          <h2 className="mt-5 font-display text-xl font-bold text-ink">
-            {entries.length === 0 ? "Nothing planned yet" : "Nothing here"}
-          </h2>
-          <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
-            {entries.length === 0
-              ? "Pick a title and a friend, and it lands here for both of you to track."
-              : "Nothing matches this filter."}
-          </p>
-          {entries.length === 0 && (
+      <FriendsTabs
+        active="shared"
+        actions={
+          desktop ? (
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="mt-6 flex items-center gap-1.5 rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover"
+              // The empty page has the filled button instead: one per screen.
+              className={`btn ${entries?.length === 0 ? "" : "btn-prominent"}`}
             >
-              <PlusIcon className="h-4 w-4" />
-              Add your first title
+              <PlusIcon aria-hidden className="h-4 w-4" />
+              Add to shared backlog
             </button>
-          )}
-        </motion.div>
-      ) : (
-        <motion.div
-          key="grid"
-          layout
-          className="grid grid-cols-2 gap-x-5 gap-y-8 pt-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
-        >
-          <AnimatePresence mode="popLayout" initial={false}>
-            {visible.map((entry, i) => (
-              <SharedItemCard
-                key={entry.item.id}
-                entry={entry}
-                index={i}
-                onClick={() => setSelectedId(entry.item.id)}
-              />
-            ))}
-          </AnimatePresence>
-        </motion.div>
-      )}
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              aria-label="Add to shared backlog"
+              title="Add to shared backlog"
+              className="btn-round text-accent-icon"
+            >
+              <PlusIcon aria-hidden />
+            </button>
+          )
+        }
+      />
+      <div className="mt-5 lg:mt-4">
+        <h2 className="type-heading text-ink">Shared Backlog</h2>
+        <p className="type-footnote mt-0.5 min-h-[1.125rem]">
+          {entries === null
+            ? " "
+            : entries.length === 0
+              ? "Nothing here yet"
+              : `${entries.length} title${entries.length === 1 ? "" : "s"} planned with friends`}
+        </p>
+      </div>
+
+      <div className="mt-2 lg:mt-4 lg:flex lg:items-center lg:justify-between lg:gap-6">
+        <WordFilter
+          label="Type"
+          options={(["all", ...SECTION_SLUGS] as MediaFilter[]).map((f) => ({
+            value: f,
+            label: f === "all" ? "All" : SECTIONS[f].label,
+            count: counts[f],
+          }))}
+          value={mediaFilter}
+          onChange={setMediaFilter}
+          className="lg:min-w-0"
+        />
+        <Segmented
+          label="Status"
+          role="pressed"
+          options={STATUS_OPTIONS}
+          value={statusFilter}
+          onChange={setStatusFilter}
+          className="mt-2 max-[359px]:[&_.seg-item]:px-0 sm:max-w-md lg:mt-0 lg:w-84 lg:shrink-0"
+        />
+      </div>
+
+      <div className="relative mt-5">
+        {entries === null ? (
+          <TileShapes count={6} />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            title={entries.length === 0 ? "Nothing planned yet" : "Nothing here"}
+            action={
+              entries.length === 0 && (
+                <button type="button" onClick={() => setAddOpen(true)} className="btn btn-prominent">
+                  <PlusIcon aria-hidden className="h-4 w-4" />
+                  Add your first title
+                </button>
+              )
+            }
+          >
+            {entries.length === 0
+              ? "Pick a title and a friend, and it lands here for both of you to track."
+              : "Nothing matches this filter."}
+          </EmptyState>
+        ) : (
+          <div className={TILE_GRID}>
+            <AnimatePresence mode="popLayout" initial={false}>
+              {visible.map((entry) => (
+                <SharedItemCard
+                  key={entry.item.id}
+                  entry={entry}
+                  onClick={() => setSelectedId(entry.item.id)}
+                />
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
+      </div>
 
       <AddSharedModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={load} />
       <SharedItemDetailModal

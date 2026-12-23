@@ -25,7 +25,7 @@ facts: albums, track scores and track bars don't exist here. The owner's rules:
   Never decoration, never a row of orange buttons.
 - **No pill-shaped text fields.** No tinted cards everywhere. Nothing that feels like Material.
 - **Phone**: a floating tab bar, sheets that slide up, large titles. **Desktop**: a Mac-style sidebar.
-- Apple's own font on Apple devices, and on Windows the same choice as the Album Archive.
+- Apple's own font on Apple devices; Inter everywhere else, as on the Album Archive.
 - **A redesign changes no features and no data.**
 
 ## What Backlog is made of

@@ -11,36 +11,34 @@ export function TasteMatchCard({
 }) {
   if (match.sharedCount === 0) {
     return (
-      <div className="rounded-2xl border border-line bg-surface p-5 text-sm text-muted">
+      <p className="type-secondary max-w-xl">
         Nothing in common with {friendName} yet — once you both have some of the
         same titles, your taste match shows up here.
-      </div>
+      </p>
     );
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-5">
-      <div className="flex items-center gap-5">
-        <div className="flex flex-col items-center">
-          <span className="font-display text-4xl font-bold text-accent">
-            {match.score != null ? `${match.score}%` : "—"}
-          </span>
-          <span className="text-xs text-muted">taste match</span>
+    <div className="list-group p-4 lg:flex lg:items-start lg:gap-8">
+      <div className="flex items-center gap-4 lg:w-72 lg:shrink-0">
+        <div className="shrink-0">
+          <p className="type-stat text-ink">{match.score != null ? `${match.score}%` : "—"}</p>
+          <p className="type-footnote">taste match</p>
         </div>
-        <div className="text-sm leading-relaxed text-body">
+        <div className="type-secondary min-w-0">
           <p>
-            <span className="font-medium text-ink">{match.sharedCount}</span>{" "}
+            <span className="font-semibold text-ink">{match.sharedCount}</span>{" "}
             {match.sharedCount === 1 ? "title" : "titles"} in common
             {match.coRated > 0 && (
               <>
-                , <span className="font-medium text-ink">{match.coRated}</span>{" "}
+                , <span className="font-semibold text-ink">{match.coRated}</span>{" "}
                 rated by you both
               </>
             )}
             .
           </p>
           {match.score == null && (
-            <p className="mt-1 text-muted">
+            <p className="mt-1">
               Rate some shared titles to see how aligned your taste is.
             </p>
           )}
@@ -48,43 +46,46 @@ export function TasteMatchCard({
       </div>
 
       {(match.agreements.length > 0 || match.clashes.length > 0) && (
-        <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+        <div className="mt-4 grid gap-4 sm:auto-cols-fr sm:grid-flow-col sm:gap-8 lg:mt-0 lg:flex-1">
           {match.agreements.length > 0 && (
-            <div>
-              <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-sage">
-                You agree on
-              </p>
-              <ul className="space-y-1">
-                {match.agreements.slice(0, 4).map((a) => (
-                  <li key={a.title} className="truncate text-sm text-body">
-                    {a.title}{" "}
-                    <span className="text-muted">
-                      · {a.mine}★ / {a.theirs}★
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <Scores
+              heading="You agree on"
+              rows={match.agreements.slice(0, 4).map((a) => ({
+                title: a.title,
+                scores: `${a.mine}★ / ${a.theirs}★`,
+              }))}
+            />
           )}
           {match.clashes.length > 0 && (
-            <div>
-              <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-accent">
-                You clash on
-              </p>
-              <ul className="space-y-1">
-                {match.clashes.slice(0, 4).map((c) => (
-                  <li key={c.title} className="truncate text-sm text-body">
-                    {c.title}{" "}
-                    <span className="text-muted">
-                      · you {c.mine}★, {friendName.split(" ")[0]} {c.theirs}★
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <Scores
+              heading="You clash on"
+              rows={match.clashes.slice(0, 4).map((c) => ({
+                title: c.title,
+                scores: `you ${c.mine}★, ${friendName.split(" ")[0]} ${c.theirs}★`,
+              }))}
+            />
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function Scores({ heading, rows }: { heading: string; rows: { title: string; scores: string }[] }) {
+  return (
+    <div className="min-w-0">
+      <p className="type-footnote font-semibold">{heading}</p>
+      <ul className="mt-1">
+        {rows.map((r) => (
+          <li
+            key={r.title}
+            className="flex items-baseline justify-between gap-3 border-line py-2 text-subhead [&+&]:border-t-[0.5px]"
+          >
+            <span className="min-w-0 flex-1 truncate text-ink">{r.title}</span>
+            <span className="max-w-[60%] shrink-0 truncate text-footnote tabular-nums text-muted">{r.scores}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

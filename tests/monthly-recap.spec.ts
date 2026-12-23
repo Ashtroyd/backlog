@@ -34,7 +34,7 @@ async function openRecap(page:Page,fail=false){
  });
  await page.route("**/api/**",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({results:[],ok:true})}));
  await page.goto("/");await page.getByLabel("Email",{exact:true}).fill(user.email);await page.getByLabel("Password",{exact:true}).fill("fixture-only");await page.getByRole("button",{name:"Log in",exact:true}).click();
- await page.getByRole("link",{name:"Monthly recap →",exact:true}).click();await page.getByLabel("Recap month",{exact:true}).fill("2026-09");
+ await page.getByRole("link",{name:"Monthly recap",exact:true}).click();await page.getByLabel("Recap month",{exact:true}).fill("2026-09");
  return ()=>{fail=false;};
 }
 for(const width of [390,1440])test(`recap is private-safe and downloads a PNG at ${width}px`,async({page},testInfo)=>{

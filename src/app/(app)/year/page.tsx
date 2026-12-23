@@ -11,6 +11,10 @@ import { CoverImage } from "@/components/CoverImage";
 import { GoalBars } from "@/components/Goals";
 import { PlaytimeSection } from "@/components/Playtime";
 import { StarIcon } from "@/components/icons";
+import { PullDown } from "@/components/ui/Controls";
+import { Notice, ProgressBar } from "@/components/ui/Feedback";
+import { ListRow, SectionHeading } from "@/components/ui/List";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { buildPlaytime, type Playtime } from "@/lib/playtime";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -23,39 +27,35 @@ const shortDate = (iso: string) =>
 
 function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="rounded-2xl bg-surface p-4">
-      <dt className="text-footnote text-muted">{label}</dt>
-      <dd className="mt-1 font-display text-3xl font-bold tabular-nums text-ink">{value}</dd>
-      {detail && <dd className="mt-0.5 text-footnote text-muted">{detail}</dd>}
+    <div className="border-line p-4 even:border-l-[0.5px] lg:border-l-[0.5px] lg:first:border-l-0 max-lg:[&:nth-child(n+3)]:border-t-[0.5px]">
+      <dt className="type-footnote">{label}</dt>
+      <dd className="type-stat text-ink">{value}</dd>
+      {detail && <dd className="type-footnote text-pretty">{detail}</dd>}
     </div>
   );
 }
 
 /**
- * Finishes per month as columns. One series, so no legend: the busiest month
- * carries its number, the rest show on hover or focus, and a table holds
+ * Finishes per month as columns. One series, so no legend: the busiest months
+ * carry their number, the rest show on hover or focus, and a table holds
  * every value for screen readers. An overall goal adds its monthly pace as a
  * dashed reference line.
  */
 function MonthChart({ story, monthlyPace }: { story: YearStory; monthlyPace: number | null }) {
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(1, ...story.byMonth, monthlyPace ?? 0);
-  const height = 160;
+  const busiest = story.busiestMonth != null ? story.byMonth[story.busiestMonth] : 0;
+  const height = 120;
   const y = (v: number) => (v / max) * height;
 
   return (
-    <figure className="rounded-2xl bg-surface p-5">
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-display text-xl font-bold text-ink">Month by month</span>
-        <span className="text-footnote text-muted">Titles finished</span>
-      </figcaption>
-
-      <div className="relative mt-8" aria-hidden>
+    <figure aria-labelledby="month-by-month" className="rounded-group bg-group p-4">
+      <div className="relative pt-5" aria-hidden>
         <div className="relative flex items-end justify-between gap-0.5" style={{ height }}>
           {monthlyPace != null && monthlyPace > 0 && (
             <div className="pointer-events-none absolute inset-x-0 z-10" style={{ bottom: y(monthlyPace) }}>
-              <div className="border-t-[1.5px] border-dashed border-muted" />
-              <span className="absolute -top-5 right-0 bg-surface pl-1 text-caption2 font-medium text-muted">
+              <div className="border-t border-dashed border-muted" />
+              <span className="absolute -top-[1.125rem] left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-group px-1 text-caption2 font-medium text-muted">
                 Goal pace {fmt(monthlyPace)}/mo
               </span>
             </div>
@@ -68,22 +68,23 @@ function MonthChart({ story, monthlyPace }: { story: YearStory; monthlyPace: num
               onMouseLeave={() => setActive((a) => (a === m ? null : a))}
               onFocus={() => setActive(m)}
               onBlur={() => setActive((a) => (a === m ? null : a))}
+              onClick={() => setActive(m)}
               className="group relative flex h-full flex-1 cursor-default items-end justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               {count > 0 && (
                 <div
-                  className={`w-full max-w-6 rounded-t-[4px] transition-opacity ${active != null && active !== m ? "opacity-50" : ""} bg-accent`}
+                  className={`w-full max-w-4 rounded-t-[4px] transition-opacity forced-colors:bg-[CanvasText] ${active != null && active !== m ? "opacity-50" : ""} ${m === story.busiestMonth ? "bg-bar-strong" : "bg-bar"}`}
                   style={{ height: Math.max(2, y(count)) }}
                 />
               )}
-              {m === story.busiestMonth && active == null && (
+              {busiest > 0 && count === busiest && active == null && (
                 <span className="absolute text-footnote font-semibold tabular-nums text-ink" style={{ bottom: y(count) + 4 }}>
                   {count}
                 </span>
               )}
               {active === m && (
                 <span
-                  className={`absolute z-20 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-footnote text-paper shadow-lg ${m > 8 ? "right-0" : m < 3 ? "left-0" : ""}`}
+                  className={`absolute z-20 whitespace-nowrap rounded-seg bg-ink px-2.5 py-1.5 text-footnote text-page ${m > 8 ? "right-0" : m < 3 ? "left-0" : ""}`}
                   style={{ bottom: y(count) + 8 }}
                 >
                   <span className="font-semibold">{MONTHS[m]}</span> · {count} finished
@@ -110,7 +111,7 @@ function MonthChart({ story, monthlyPace }: { story: YearStory; monthlyPace: num
         </tbody>
       </table>
       {story.busiestMonth != null && (
-        <p className="mt-4 text-subhead text-body">
+        <p className="type-secondary mt-4">
           {MONTHS[story.busiestMonth]} was your busiest month, with {story.byMonth[story.busiestMonth]}{" "}
           {story.byMonth[story.busiestMonth] === 1 ? "finish" : "finishes"}.
         </p>
@@ -121,18 +122,18 @@ function MonthChart({ story, monthlyPace }: { story: YearStory; monthlyPace: num
 
 function CoverRow({ items }: { items: StoryItem[] }) {
   return (
-    <ol className="grid max-w-3xl grid-cols-3 gap-3 sm:grid-cols-5">
+    <ol tabIndex={0} aria-label="Your highest rated" className="shelf [--shelf-w:8.25rem] lg:mx-0 lg:grid-flow-row lg:grid-cols-5 lg:px-0">
       {items.map((item, i) => (
         <li key={item.id}>
-          <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-ivory">
-            <CoverImage src={item.cover_url} title={item.title} sizes="(max-width: 640px) 30vw, 160px" />
-            <span className="absolute left-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-paper/90 px-1.5 text-caption2 font-bold text-ink">
-              {i + 1}
-            </span>
+          <div className="relative aspect-[2/3] overflow-hidden rounded-poster bg-fill shadow-poster">
+            <CoverImage src={item.cover_url} title={item.title} sizes="(min-width: 1024px) 200px, 132px" />
           </div>
-          <p className="mt-2 line-clamp-2 text-footnote font-semibold text-ink">{item.title}</p>
-          <p className="mt-0.5 flex items-center gap-1 text-caption2 text-muted">
-            <StarIcon className="h-3 w-3 text-star" aria-hidden /> {item.rating}/5 · {TYPE_ONE[item.media_type]}
+          <p className="mt-2 flex gap-1.5 text-subhead font-semibold leading-5 text-ink">
+            <span className="font-normal tabular-nums text-muted">{i + 1}</span>
+            <span className="truncate">{item.title}</span>
+          </p>
+          <p className="type-footnote mt-0.5 flex items-center gap-1">
+            <StarIcon className="h-3 w-3" aria-hidden /> {item.rating}/5 · {TYPE_ONE[item.media_type]}
           </p>
         </li>
       ))}
@@ -142,16 +143,11 @@ function CoverRow({ items }: { items: StoryItem[] }) {
 
 function Bookend({ label, item }: { label: string; item: StoryItem }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-surface p-3">
-      <div className="relative h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-ivory">
-        <CoverImage src={item.cover_url} title={item.title} sizes="44px" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-footnote text-muted">{label}</p>
-        <p className="truncate text-subhead font-semibold text-ink">{item.title}</p>
-        <p className="text-footnote text-muted">{TYPE_ONE[item.media_type]} · {shortDate(item.completed_at!)}</p>
-      </div>
-    </div>
+    <ListRow
+      poster={<CoverImage src={item.cover_url} title={item.title} sizes="40px" />}
+      title={<><span className="type-footnote block font-normal">{label}</span>{item.title}</>}
+      detail={`${TYPE_ONE[item.media_type]} · ${shortDate(item.completed_at!)}`}
+    />
   );
 }
 
@@ -165,17 +161,22 @@ function Story({ story, goals, playtime }: { story: YearStory; goals: Goal[]; pl
   const overall = goals.find((g) => g.scope === "all");
   const typeEntries = (Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[]).filter((t) => story.byType[t] > 0);
 
+  const hasPlay = playtime.games.length > 0 || playtime.steamOnly.length > 0;
+  const hasMilestones = Boolean(story.first || story.last || story.busiestDay);
+  const gap = "mt-7 lg:mt-9";
+
   return (
-    <div className="space-y-8">
+    <div>
       <section aria-label="The year in numbers">
-        <h2 className="font-display text-2xl font-bold text-ink">
-          {story.finished.length} {story.finished.length === 1 ? "title" : "titles"} finished.
+        <h2 className="text-ink">
+          <span className="type-hero mr-1">{story.finished.length}</span>{" "}
+          <span className="text-[1.375rem] font-bold leading-7">{story.finished.length === 1 ? "title" : "titles"} finished.</span>
         </h2>
-        <p className="mt-1 text-subhead text-muted">
+        <p className="type-secondary mt-1">
           {story.averageRating != null ? `You rated them ${story.averageRating.toFixed(1)}/5 on average.` : "None of them rated yet."}
         </p>
-        <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Tile label="Finished" value={fmt(story.finished.length)} detail={typeEntries.map((t) => `${story.byType[t]} ${TYPE_LABEL[t].toLowerCase()}`).join(" · ") || undefined} />
+        <dl className="mt-4 grid grid-cols-2 overflow-hidden rounded-group bg-group lg:mt-5 lg:grid-cols-4">
+          <Tile label="Finished" value={fmt(story.finished.length)} detail={typeEntries.map((t) => `${story.byType[t]}\u00a0${TYPE_LABEL[t].toLowerCase()}`).join(" · ") || undefined} />
           <Tile
             label="Hours played"
             value={story.hoursPlayed != null ? fmt(story.hoursPlayed) : "–"}
@@ -186,50 +187,65 @@ function Story({ story, goals, playtime }: { story: YearStory; goals: Goal[]; pl
         </dl>
       </section>
 
-      <MonthChart story={story} monthlyPace={overall ? overall.target / 12 : null} />
-
-      {goals.length > 0 && (
-        <section className="rounded-2xl bg-surface p-5">
-          <h2 className="mb-4 font-display text-xl font-bold text-ink">Goals</h2>
-          <GoalBars goals={goals} items={story.finished} />
-        </section>
-      )}
-
       {story.topRated.length > 0 && (
-        <section>
-          <h2 className="mb-3 font-display text-xl font-bold text-ink">Your highest rated</h2>
+        <section className={gap}>
+          <SectionHeading>Your highest rated</SectionHeading>
           <CoverRow items={story.topRated} />
         </section>
       )}
 
-      <PlaytimeSection playtime={playtime} period={String(story.year)} />
+      {/* Two columns that pack upwards when a section has nothing to show. */}
+      <div className={`${gap} grid items-start gap-x-5 gap-y-7 lg:grid-flow-row-dense lg:grid-cols-2 lg:gap-y-9`}>
+        <section className={`min-w-0 ${goals.length > 0 ? "lg:col-start-1" : "lg:col-span-2"}`}>
+          <SectionHeading id="month-by-month" trailing={<span className="type-secondary">Titles finished</span>}>Month by month</SectionHeading>
+          <MonthChart story={story} monthlyPace={overall ? overall.target / 12 : null} />
+        </section>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {story.busiestDay && (
-          <div className="rounded-2xl bg-surface p-4">
-            <p className="text-footnote text-muted">Busiest day</p>
-            <p className="mt-1 font-display text-xl font-bold text-ink">{shortDate(story.busiestDay.date)}</p>
-            <p className="text-footnote text-muted">{story.busiestDay.count} things logged</p>
+        {goals.length > 0 && (
+          <section className="min-w-0 lg:col-start-2">
+            <SectionHeading>Goals</SectionHeading>
+            <GoalBars goals={goals} items={story.finished} />
+          </section>
+        )}
+
+        {hasPlay && (
+          <div className="min-w-0 lg:col-start-1">
+            <PlaytimeSection playtime={playtime} period={String(story.year)} />
           </div>
         )}
+
+        {hasMilestones && (
+          <section className="min-w-0 lg:col-start-2 lg:row-span-2">
+            <SectionHeading>Milestones</SectionHeading>
+            <div className="list-group">
+              {story.first && <Bookend label="First finish" item={story.first} />}
+              {story.last && <Bookend label="Latest finish" item={story.last} />}
+              {story.busiestDay && (
+                <ListRow
+                  className="py-3"
+                  title={<><span className="type-footnote block">Busiest day</span><span className="font-semibold">{shortDate(story.busiestDay.date)}</span></>}
+                  trailing={<span className="type-secondary">{story.busiestDay.count} things logged</span>}
+                />
+              )}
+            </div>
+          </section>
+        )}
+
         {story.topGenres.length > 0 && (
-          <div className="rounded-2xl bg-surface p-4">
-            <p className="text-footnote text-muted">Top genres</p>
-            <ol className="mt-1 space-y-0.5">
+          <section className="min-w-0 lg:col-start-1">
+            <SectionHeading>Top genres</SectionHeading>
+            <ol className="list-group">
               {story.topGenres.map((g) => (
-                <li key={g.genre} className="flex justify-between gap-3 text-subhead">
-                  <span className="font-semibold text-ink">{g.genre}</span>
-                  <span className="tabular-nums text-muted">{g.count}</span>
+                <li key={g.genre}>
+                  <ListRow title={g.genre} trailing={<span className="tabular-nums text-muted">{g.count}</span>} />
                 </li>
               ))}
             </ol>
-          </div>
+          </section>
         )}
-        {story.first && <Bookend label="First finish" item={story.first} />}
-        {story.last && <Bookend label="Latest finish" item={story.last} />}
       </div>
 
-      <p className="text-footnote leading-relaxed text-muted">
+      <p className="type-footnote mt-6 px-4 lg:mt-8">
         Finishes are grouped by completion date in UTC, like the monthly recap. Hours come from game sessions in your
         diary, including those synced from Steam. A game you finished counts its full hours when that&rsquo;s more, which
         can include play from earlier years. Episodes come from your watch history. Ratings reflect your library today.
@@ -241,33 +257,43 @@ function Story({ story, goals, playtime }: { story: YearStory; goals: Goal[]; pl
 function Teaser({ story, current }: { story: YearStory; current: boolean }) {
   const left = UNLOCK_AT - story.activity;
   return (
-    <section className="rounded-2xl bg-surface p-6">
-      <h2 className="font-display text-2xl font-bold text-ink">
+    <section>
+      <h2 className="type-heading text-balance text-ink">
         {current ? "Your year is just getting started." : `Not much logged in ${story.year}.`}
       </h2>
-      <p className="mt-2 text-subhead text-body">
+      <p className="type-secondary mt-1.5 max-w-xl text-pretty">
         {current
           ? `Log ${left} more ${left === 1 ? "thing" : "things"} (finishes, diary entries or episodes) and your Year in Backlog fills in here.`
           : `The full story needs at least ${UNLOCK_AT} things logged. This year has ${story.activity}.`}
       </p>
-      <div
-        className="mt-4 h-2 rounded-full bg-line"
-        role="progressbar"
-        aria-label="Year in Backlog unlock"
-        aria-valuemin={0}
-        aria-valuemax={UNLOCK_AT}
-        aria-valuenow={story.activity}
-      >
-        <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (story.activity / UNLOCK_AT) * 100)}%` }} />
+      <div className="mt-5 max-w-xl">
+        <ProgressBar value={story.activity} max={UNLOCK_AT} label="Year in Backlog unlock" size={6} />
+        <p className="type-footnote mt-2 tabular-nums">{story.activity} of {UNLOCK_AT}</p>
       </div>
-      <p className="mt-1.5 text-footnote tabular-nums text-muted">{story.activity} of {UNLOCK_AT}</p>
       {current && (
         <div className="mt-5 flex flex-wrap gap-2">
-          <Link href="/diary" className="min-h-11 rounded-full bg-accent-fill px-5 py-2.5 text-subhead font-medium text-white hover:bg-accent-fill-hover">Open your diary</Link>
-          <Link href="/library" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Go to library</Link>
+          <Link href="/diary" className="btn btn-prominent">Open your diary</Link>
+          <Link href="/library" className="btn">Go to library</Link>
         </div>
       )}
     </section>
+  );
+}
+
+function Loading() {
+  return (
+    <div role="status">
+      <span className="sr-only">Loading your year…</span>
+      <div aria-hidden className="motion-safe:animate-pulse">
+        <div className="h-[4.25rem] w-60 rounded-group bg-fill lg:h-19" />
+        <div className="mt-2 h-4 w-44 rounded bg-fill" />
+        <div className="mt-5 h-56 rounded-group bg-fill lg:h-[6.5rem]" />
+        <div className="mt-8 h-6 w-48 rounded bg-fill lg:mt-10" />
+        <div className="shelf mt-3 overflow-hidden [--shelf-w:8.25rem] lg:mx-0 lg:grid-flow-row lg:grid-cols-5 lg:px-0">
+          {[0, 1, 2, 3, 4].map((n) => <div key={n} className="aspect-[2/3] rounded-poster bg-fill" />)}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -296,15 +322,19 @@ function YearContent({ userId, year, onYears }: { userId: string; year: number; 
 
   if (state.error) {
     return (
-      <div role="status" className="rounded-2xl bg-surface p-6">
-        <p className="text-subhead text-body">Your year couldn&rsquo;t load. Check your connection and try again.</p>
-        <button type="button" onClick={() => { setState({ data: null, error: false }); setAttempt((n) => n + 1); }} className="mt-4 min-h-11 rounded-full bg-accent-fill px-5 text-white">
-          Retry
-        </button>
-      </div>
+      <Notice
+        kind="error"
+        action={
+          <button type="button" onClick={() => { setState({ data: null, error: false }); setAttempt((n) => n + 1); }} className="btn">
+            Retry
+          </button>
+        }
+      >
+        Your year couldn&rsquo;t load. Check your connection and try again.
+      </Notice>
     );
   }
-  if (!story || !playtime || !state.data) return <p role="status" className="py-10 text-muted">Loading your year…</p>;
+  if (!story || !playtime || !state.data) return <Loading />;
   if (story.activity < UNLOCK_AT) {
     return (
       <div className="space-y-8">
@@ -323,28 +353,17 @@ export default function YearPage() {
   const [years, setYears] = useState<number[]>([thisYear]);
 
   return (
-    <div className="space-y-7 pb-8 pt-10 sm:pt-12">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <Link href="/" className="text-sm text-accent">← Up Next</Link>
-          <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-ink">Your {year} in Backlog</h1>
-          <p className="mt-1 text-sm text-muted">
-            {year === thisYear ? "The year so far: what you finished, and what stood out." : "What you finished, and what stood out."}
-          </p>
-        </div>
-        {years.length > 1 && (
-          <label className="text-xs text-muted">
-            Year
-            <select
-              value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
-              className="mt-1 block min-h-11 rounded-xl bg-ivory px-3 text-sm text-ink"
-            >
-              {years.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-          </label>
+    <div className="space-y-5 pb-8">
+      <PageHeader
+        title={`Your ${year} in Backlog`}
+        subtitle={year === thisYear ? "The year so far: what you finished, and what stood out." : "What you finished, and what stood out."}
+        back={{ label: "Back to Up Next", href: "/" }}
+        actions={years.length > 1 && (
+          <PullDown aria-label="Year" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </PullDown>
         )}
-      </header>
+      />
       {session && <YearContent key={session.user.id + year} userId={session.user.id} year={year} onYears={setYears} />}
     </div>
   );

@@ -54,14 +54,15 @@ Tokens are in `src/app/globals.css` (Apple roles, light and dark). Backgrounds:
 `fill-strong`, `raised` (chosen segment). Text: `ink`, `body`, `muted`, and
 `accent` for orange words you can tap. Also `accent-icon`, `accent-fill`
 (behind white text), `line`, `bar` and `bar-strong` (charts, progress), `star`,
-`star-empty`, `done`, `danger`, `badge`. Use them as Tailwind colours
+`star-empty`, `done`, `danger`, `badge`, `--switch-on`. Use them as Tailwind colours
 (`bg-group`, `text-muted`), never raw hex. `paper`, `surface`, `ivory`, `sage`,
 `accent-soft` and `sage-soft` are earlier names for the same neutral roles;
 don't use them in new code.
 
 Text styles are the `type-*` classes; small one-off sizes are `text-caption2`
 (11px), `text-footnote` (13px) and `text-subhead` (15px). `text-body` is a
-**colour**. There is one font, set once as `--font` in `globals.css`. Radii:
+**colour**. The font is `--font` in `globals.css`: San Francisco
+on Apple devices (`<html data-apple>`, set in `layout.tsx`), Inter from `src/app/fonts` elsewhere. Radii:
 `rounded-group`, `rounded-field`, `rounded-seg`, `rounded-poster`,
 `rounded-poster-lg`, `rounded-thumb`; `rounded-full` for buttons and avatars.
 Shared buttons, rows, fields and headers are listed in `building-backlog-ui`.

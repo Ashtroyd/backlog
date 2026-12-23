@@ -13,7 +13,12 @@ import { toast } from "@/lib/toast-bus";
 import { supabase } from "@/lib/supabase";
 import { Modal } from "./Modal";
 import { CoverImage } from "./CoverImage";
-import { CheckIcon, SpinnerIcon, UploadIcon, XIcon } from "./icons";
+import { Tick } from "./Tick";
+import { PullDown, Segmented } from "./ui/Controls";
+import { Notice, ProgressBar } from "./ui/Feedback";
+import { ListGroup } from "./ui/List";
+import { SheetBar } from "./ui/SheetBar";
+import { SpinnerIcon, UploadIcon } from "./icons";
 
 type PreviewRow = {
   key: string;
@@ -634,353 +639,313 @@ export function ImportModal({
       wide
       sheet
     >
-      <div className="p-6 sm:p-7">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-xl font-bold text-ink">
-            Import from {sourceLabel}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={importing}
-            aria-label="Close"
-            className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ivory hover:text-ink"
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </div>
+      <SheetBar title={`Import from ${sourceLabel}`} onClose={onClose} closeDisabled={importing} />
+      {!rows ? (
+        <div className="space-y-6 px-4 pb-8 pt-2 lg:px-6">
+          {sources.length > 1 && (
+            <fieldset disabled={loading}>
+              <Segmented
+                label="Import source"
+                options={sources.map((s) => ({
+                  value: s,
+                  label: s === "csv" ? "Other (CSV)" : SOURCE_LABEL[s],
+                }))}
+                value={source}
+                onChange={(s) => {
+                  setSource(s);
+                  setNotice(null);
+                }}
+              />
+            </fieldset>
+          )}
 
-        {!rows && (
-          <div className="mt-4">
-            {sources.length > 1 && (
-              <div
-                role="radiogroup"
-                aria-label="Import source"
-                className="mb-4 flex rounded-[10px] bg-ivory p-0.5"
+          {source === "steam" && (
+            <FetchForm
+              key="steam"
+              label="Steam ID, vanity name, or profile URL"
+              value={steamId}
+              onChange={setSteamId}
+              onFetch={fetchSteam}
+              loading={loading}
+            />
+          )}
+          {(source === "mal" || source === "anilist") && (
+            <FetchForm
+              key={source}
+              label={`${SOURCE_LABEL[source]} username`}
+              value={username}
+              onChange={setUsername}
+              onFetch={source === "mal" ? fetchMal : fetchAniList}
+              loading={loading}
+            />
+          )}
+
+          {source === "letterboxd" && (
+            <div>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                disabled={loading}
+                className="btn btn-large w-full"
               >
-                {sources.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    role="radio"
-                    aria-checked={source === s}
-                    disabled={loading}
-                    onClick={() => {
-                      setSource(s);
-                      setNotice(null);
-                    }}
-                    className={`min-h-9 flex-1 rounded-lg px-2 text-footnote ${
-                      source === s
-                        ? "bg-surface font-semibold text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)]"
-                        : "font-medium text-muted hover:text-ink"
-                    }`}
-                  >
-                    {s === "csv" ? "Other (CSV)" : SOURCE_LABEL[s]}
-                  </button>
-                ))}
-              </div>
-            )}
+                {loading ? (
+                  <SpinnerIcon className="h-4 w-4 animate-spin" />
+                ) : (
+                  <UploadIcon aria-hidden className="h-4.5 w-4.5" />
+                )}
+                Choose Letterboxd export…
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={handleLetterboxdFile}
+              />
+              <p className="form-foot">
+                Export your data from Letterboxd (Settings → Import & Export)
+                and upload <code>watched.csv</code>, <code>diary.csv</code>,
+                or <code>reviews.csv</code> — use <code>reviews.csv</code> to
+                bring your written reviews along too.
+                {section.mediaType === "series"
+                  ? " Entries are matched as series first; any that are actually films go to your Movies library."
+                  : " Entries that are actually series (K-dramas, TV) go to your Series library."}
+              </p>
+            </div>
+          )}
 
-            {source === "steam" && (
-              <div className="flex gap-2">
-                <input
-                  autoFocus
-                  value={steamId}
-                  onChange={(e) => setSteamId(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && fetchSteam()}
-                  placeholder="Steam ID, vanity name, or profile URL"
-                  aria-label="Steam ID, vanity name, or profile URL"
-                  className="w-full rounded-[10px] border border-transparent bg-ivory px-3.5 py-2.5 text-subhead text-ink placeholder:text-muted transition-colors focus:border-accent/40"
-                />
-                <button
-                  type="button"
-                  onClick={fetchSteam}
-                  disabled={loading || !steamId.trim()}
-                  className="shrink-0 rounded-xl bg-accent-fill px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
-                >
-                  {loading ? (
-                    <SpinnerIcon className="h-4 w-4 animate-spin" />
-                  ) : (
-                    "Fetch"
-                  )}
-                </button>
-              </div>
-            )}
+          {source === "csv" && (
+            <div>
+              <button
+                type="button"
+                onClick={() => csvRef.current?.click()}
+                disabled={loading}
+                className="btn btn-large w-full"
+              >
+                {loading ? (
+                  <SpinnerIcon className="h-4 w-4 animate-spin" />
+                ) : (
+                  <UploadIcon aria-hidden className="h-4.5 w-4.5" />
+                )}
+                Choose CSV file…
+              </button>
+              <input
+                ref={csvRef}
+                type="file"
+                accept=".csv,text/csv"
+                aria-label="CSV file"
+                className="hidden"
+                onChange={handleCsvFile}
+              />
+              <p className="form-foot">
+                Works with{" "}
+                {section.mediaType === "game"
+                  ? "Backloggd exports"
+                  : section.mediaType === "anime"
+                    ? "anime list exports"
+                    : "TV Time, Trakt and IMDb CSV exports"}{" "}
+                and most spreadsheets. The first row needs a title column;
+                year, status, rating, date and review columns are picked up
+                when present. Episode-by-episode histories become one entry
+                per show.
+              </p>
+            </div>
+          )}
 
-            {(source === "mal" || source === "anilist") && (
-              <div className="flex gap-2">
-                <input
-                  autoFocus
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  onKeyDown={(e) =>
-                    e.key === "Enter" &&
-                    (source === "mal" ? fetchMal() : fetchAniList())
-                  }
-                  placeholder={`${SOURCE_LABEL[source]} username`}
-                  aria-label={`${SOURCE_LABEL[source]} username`}
-                  className="w-full rounded-[10px] border border-transparent bg-ivory px-3.5 py-2.5 text-subhead text-ink placeholder:text-muted transition-colors focus:border-accent/40"
-                />
-                <button
-                  type="button"
-                  onClick={source === "mal" ? fetchMal : fetchAniList}
-                  disabled={loading || !username.trim()}
-                  className="shrink-0 rounded-xl bg-accent-fill px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
-                >
-                  {loading ? (
-                    <SpinnerIcon className="h-4 w-4 animate-spin" />
-                  ) : (
-                    "Fetch"
-                  )}
-                </button>
-              </div>
-            )}
-
-            {source === "letterboxd" && (
-              <div>
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={loading}
-                  className="flex items-center gap-1.5 rounded-xl border border-line px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-line-strong hover:bg-ivory disabled:opacity-50"
-                >
-                  {loading ? (
-                    <SpinnerIcon className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <UploadIcon className="h-4 w-4" />
-                  )}
-                  Choose Letterboxd export…
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  onChange={handleLetterboxdFile}
-                />
-                <p className="mt-2.5 text-xs leading-relaxed text-muted">
-                  Export your data from Letterboxd (Settings → Import & Export)
-                  and upload <code>watched.csv</code>, <code>diary.csv</code>,
-                  or <code>reviews.csv</code> — use <code>reviews.csv</code> to
-                  bring your written reviews along too.
-                  {section.mediaType === "series"
-                    ? " Entries are matched as series first; any that are actually films go to your Movies library."
-                    : " Entries that are actually series (K-dramas, TV) go to your Series library."}
-                </p>
-              </div>
-            )}
-
-            {source === "csv" && (
-              <div>
-                <button
-                  type="button"
-                  onClick={() => csvRef.current?.click()}
-                  disabled={loading}
-                  className="flex items-center gap-1.5 rounded-xl border border-line px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-line-strong hover:bg-ivory disabled:opacity-50"
-                >
-                  {loading ? (
-                    <SpinnerIcon className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <UploadIcon className="h-4 w-4" />
-                  )}
-                  Choose CSV file…
-                </button>
-                <input
-                  ref={csvRef}
-                  type="file"
-                  accept=".csv,text/csv"
-                  aria-label="CSV file"
-                  className="hidden"
-                  onChange={handleCsvFile}
-                />
-                <p className="mt-2.5 text-xs leading-relaxed text-muted">
-                  Works with{" "}
-                  {section.mediaType === "game"
-                    ? "Backloggd exports"
-                    : section.mediaType === "anime"
-                      ? "anime list exports"
-                      : "TV Time, Trakt and IMDb CSV exports"}{" "}
-                  and most spreadsheets. The first row needs a title column;
-                  year, status, rating, date and review columns are picked up
-                  when present. Episode-by-episode histories become one entry
-                  per show.
-                </p>
-              </div>
-            )}
-
-            {loading && progress && (
-              <p className="mt-3 text-sm text-muted">
+          {loading && progress && (
+            <div className="px-4">
+              <p className="type-footnote mb-2 tabular-nums">
                 Matching {progress.done} of {progress.total}…
               </p>
-            )}
-            {notice && (
-              <div className="mt-3 rounded-xl bg-accent-soft px-4 py-3 text-sm leading-relaxed text-accent-hover">
-                {notice}
-              </div>
-            )}
-          </div>
-        )}
-
-        {rows && (
-          <>
-            <fieldset
-              disabled={importing}
-              className="mt-4 space-y-3 rounded-xl border border-line bg-ivory/50 p-4 text-sm text-body"
-            >
-              {source === "csv" && rows.some((r) => r.needsStatus) && (
-                <label className="flex flex-wrap items-center gap-3">
-                  Titles without a status
-                  <select
-                    aria-label="Titles without a status"
-                    value={csvStatus}
-                    onChange={(e) => setCsvStatus(e.target.value as ItemStatus)}
-                    className="rounded-lg border border-transparent bg-ivory px-3 py-2 text-ink"
-                  >
-                    {(
-                      ["completed", "in_progress", "backlog", "on_hold", "dropped"] as const
-                    ).map((s) => (
-                      <option key={s} value={s}>
-                        {statusLabel(s, section.mediaType)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {source === "steam" && (
-                <>
-                  <label className="flex cursor-pointer items-center gap-3">
+              <ProgressBar value={progress.done} max={progress.total} />
+            </div>
+          )}
+          {notice && <Notice kind="error">{notice}</Notice>}
+        </div>
+      ) : (
+        <>
+          <div className="space-y-6 px-4 pb-6 pt-2 lg:px-6">
+            <fieldset disabled={importing}>
+              <ListGroup footnote={
+                  <>
+                    {source === "steam" && (
+                      <p className="mb-1">
+                        Playtime is preserved. Having played before doesn&apos;t have to mean you&apos;re playing now.
+                      </p>
+                    )}
+                    <p>Suggestions stay visible below. Uncheck an option to include them.</p>
+                  </>
+                }>
+                {source === "csv" && rows.some((r) => r.needsStatus) && (
+                  <div className="form-row">
+                    <span aria-hidden className="form-label">Titles without a status</span>
+                    <PullDown
+                      aria-label="Titles without a status"
+                      value={csvStatus}
+                      onChange={(e) => setCsvStatus(e.target.value as ItemStatus)}
+                    >
+                      {(
+                        ["completed", "in_progress", "backlog", "on_hold", "dropped"] as const
+                      ).map((s) => (
+                        <option key={s} value={s}>
+                          {statusLabel(s, section.mediaType)}
+                        </option>
+                      ))}
+                    </PullDown>
+                  </div>
+                )}
+                {source === "steam" && (
+                  <label className="form-row cursor-pointer flex-nowrap py-2">
+                    <span className="form-label">Skip playtests, demos & known utilities</span>
                     <input
                       type="checkbox"
                       checked={excludeExtras}
                       onChange={(e) => setExcludeExtras(e.target.checked)}
-                      className="h-5 w-5 accent-accent"
-                    />{" "}
-                    Skip playtests, demos & known utilities
+                      className="switch"
+                    />
                   </label>
-                  <label className="flex flex-wrap items-center gap-3">
-                    Import games as
-                    <select
+                )}
+                {source === "steam" && (
+                  <div className="form-row">
+                    <span aria-hidden className="form-label">Import games as</span>
+                    <PullDown
                       aria-label="Import games as"
                       value={steamStatus}
                       onChange={(e) =>
-                        setSteamStatus(
-                          e.target.value as "backlog" | "in_progress",
-                        )
+                        setSteamStatus(e.target.value as "backlog" | "in_progress")
                       }
-                      className="rounded-lg border border-transparent bg-ivory px-3 py-2 text-ink"
                     >
                       <option value="backlog">Backlog</option>
                       <option value="in_progress">Playing</option>
-                    </select>
-                  </label>
-                  <p className="text-xs text-muted">
-                    Playtime is preserved. Having played before doesn&apos;t
-                    have to mean you&apos;re playing now.
-                  </p>
-                </>
-              )}
-              <label className="flex cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={excludeDuplicates}
-                  onChange={(e) => setExcludeDuplicates(e.target.checked)}
-                  className="h-5 w-5 accent-accent"
-                />{" "}
-                Skip possible duplicates with the same title
-              </label>
-              <p className="text-xs text-muted">
-                Suggestions stay visible below. Uncheck an option to include
-                them.
-              </p>
+                    </PullDown>
+                  </div>
+                )}
+                <label className="form-row cursor-pointer flex-nowrap py-2">
+                  <span className="form-label">Skip possible duplicates with the same title</span>
+                  <input
+                    type="checkbox"
+                    checked={excludeDuplicates}
+                    onChange={(e) => setExcludeDuplicates(e.target.checked)}
+                    className="switch"
+                  />
+                </label>
+              </ListGroup>
             </fieldset>
-            <div className="mt-4 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={toggleAll}
-                disabled={importing}
-                className="text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-              >
-                {allSelected ? "Deselect all" : "Select all"}
-              </button>
-              <p className="text-xs text-muted">{selectedCount} selected</p>
-            </div>
 
-            <ul className="mt-2 max-h-[50vh] divide-y divide-line/70 overflow-y-auto">
-              {rows.map((r) => {
-                const disabled = !eligibleKeys.has(r.key) || importing;
-                const isChecked = eligibleKeys.has(r.key) && checked.has(r.key);
-                return (
-                  <li
-                    key={r.key}
-                    className="flex items-center gap-3 px-1 py-2.5 [content-visibility:auto] [contain-intrinsic-size:0_52px]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggle(r.key)}
-                      disabled={disabled}
-                      role="checkbox"
-                      aria-checked={isChecked}
-                      aria-label={`Import ${r.title}`}
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                        isChecked
-                          ? "border-accent bg-accent-fill text-white"
-                          : "border-line"
-                      } ${disabled ? "opacity-40" : ""}`}
-                    >
-                      {isChecked && <CheckIcon className="h-3 w-3" />}
-                    </button>
-                    <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-md bg-ivory">
-                      <CoverImage
-                        src={r.coverUrl}
-                        title={r.title}
-                        sizes="40px"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-ink">
-                        {r.title}
-                        {r.year ? ` (${r.year})` : ""}
-                      </p>
-                      <p className="truncate text-xs text-muted">
-                        {r.alreadyInLibrary
-                          ? "Already in your library"
-                          : !r.matched
-                            ? "No match found — add it manually instead"
-                            : source === "steam" &&
-                                importExclusion(r.title)
-                              ? `${importExclusion(r.title)} · ${excludeExtras ? "Skipped" : r.subtitle}`
-                              : duplicateKeys.has(r.key)
-                                ? `Possible duplicate · ${excludeDuplicates ? "Skipped" : r.subtitle}`
-                                : r.subtitle}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <section>
+              <div className="mb-2 flex items-baseline justify-between px-4">
+                <p className="type-footnote tabular-nums">{selectedCount} selected</p>
+                <button type="button" onClick={toggleAll} disabled={importing} className="btn-plain">
+                  {allSelected ? "Deselect all" : "Select all"}
+                </button>
+              </div>
+              <ul className="list-group">
+                {rows.map((r, i) => {
+                  const disabled = !eligibleKeys.has(r.key) || importing;
+                  const isChecked = eligibleKeys.has(r.key) && checked.has(r.key);
+                  return (
+                    <li key={r.key} className="[contain-intrinsic-size:auto_76px] [content-visibility:auto]">
+                      <button
+                        type="button"
+                        onClick={() => toggle(r.key)}
+                        disabled={disabled}
+                        role="checkbox"
+                        aria-checked={isChecked}
+                        aria-label={`Import ${r.title}`}
+                        aria-describedby={`import-row-${i}`}
+                        className="list-row list-row-poster [--inset:6.375rem] disabled:cursor-default disabled:bg-transparent"
+                      >
+                        <span className={disabled ? "opacity-40" : ""}>
+                          <Tick on={isChecked} />
+                        </span>
+                        <span className="relative h-15 w-10 shrink-0 overflow-hidden rounded-thumb shadow-poster">
+                          <CoverImage src={r.coverUrl} title={r.title} sizes="40px" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">
+                            {r.title}
+                            {r.year ? ` (${r.year})` : ""}
+                          </span>
+                          <span id={`import-row-${i}`} className="type-secondary line-clamp-2">
+                            {r.alreadyInLibrary
+                              ? "Already in your library"
+                              : !r.matched
+                                ? "No match found — add it manually instead"
+                                : source === "steam" &&
+                                    importExclusion(r.title)
+                                  ? `${importExclusion(r.title)} · ${excludeExtras ? "Skipped" : r.subtitle}`
+                                  : duplicateKeys.has(r.key)
+                                    ? `Possible duplicate · ${excludeDuplicates ? "Skipped" : r.subtitle}`
+                                    : r.subtitle}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </div>
 
-            <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
-              <button
-                type="button"
-                onClick={reset}
-                disabled={importing}
-                className="text-sm font-medium text-muted transition-colors hover:text-ink"
-              >
-                Start over
-              </button>
-              <button
-                type="button"
-                onClick={handleImport}
-                disabled={importing || selectedCount === 0}
-                className="rounded-full bg-accent-fill px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
-              >
-                {importing ? "Importing…" : `Import ${selectedCount}`}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+          <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 bg-[var(--glass-bar)] p-4 shadow-[0_-0.5px_0_var(--separator)] [backdrop-filter:var(--glass-blur)] lg:px-6">
+            <button type="button" onClick={reset} disabled={importing} className="btn">
+              Start over
+            </button>
+            <button
+              type="button"
+              onClick={handleImport}
+              disabled={importing || selectedCount === 0}
+              className="btn btn-prominent"
+            >
+              {importing ? "Importing…" : `Import ${selectedCount}`}
+            </button>
+          </div>
+        </>
+      )}
     </Modal>
+  );
+}
+
+/** One line to type a profile into, and the button that reads it. */
+function FetchForm({
+  label,
+  value,
+  onChange,
+  onFetch,
+  loading,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  onFetch: () => void;
+  loading: boolean;
+}) {
+  return (
+    <div>
+      <ListGroup>
+        <div className="form-row" data-text="">
+          <input
+            autoFocus
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && onFetch()}
+            placeholder={label}
+            aria-label={label}
+            autoCapitalize="none"
+            className="form-value"
+          />
+        </div>
+      </ListGroup>
+      <button
+        type="button"
+        onClick={onFetch}
+        disabled={loading || !value.trim()}
+        aria-label="Fetch"
+        className="btn btn-prominent btn-large mt-4 w-full"
+      >
+        {loading ? <SpinnerIcon className="h-4 w-4 animate-spin" /> : "Fetch"}
+      </button>
+    </div>
   );
 }
 

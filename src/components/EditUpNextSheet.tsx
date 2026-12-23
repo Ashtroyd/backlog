@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Reorder, useDragControls } from "motion/react";
-import { Modal } from "./Modal";
+import { Modal, SheetDragArea } from "./Modal";
 import { ChevronDownIcon, ChevronUpIcon, GripIcon } from "./icons";
 
 /** iOS-style switch. */
@@ -22,16 +22,8 @@ export function Switch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200 ${
-        checked ? "bg-[#34c759]" : "bg-line-strong"
-      }`}
-    >
-      <span
-        className={`absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_1px_1px_rgba(0,0,0,0.16)] transition-[left] duration-200 ${
-          checked ? "left-[22px]" : "left-[2px]"
-        }`}
-      />
-    </button>
+      className="switch"
+    />
   );
 }
 
@@ -58,9 +50,10 @@ function Row<K extends string>({
       value={value}
       dragListener={false}
       dragControls={controls}
-      className="flex min-h-12 items-center gap-3 bg-ivory/70 px-4"
+      whileDrag={{ boxShadow: "var(--lift-float)" }}
+      className="list-row gap-2 bg-group py-0 lg:min-h-11"
     >
-      <span className={`flex-1 text-subhead ${shown ? "text-ink" : "text-muted"}`}>
+      <span className={`min-w-0 flex-1 ${shown ? "" : "text-muted"}`}>
         {label}
       </span>
       <Switch checked={shown} onChange={onToggle} label={`Show ${label}`} />
@@ -72,7 +65,7 @@ function Row<K extends string>({
           aria-label={`Move ${label} up`}
           aria-disabled={isFirst}
           onClick={() => !isFirst && onMove(-1)}
-          className="flex h-11 w-8 items-center justify-center rounded-lg text-muted hover:text-ink aria-disabled:opacity-30 aria-disabled:hover:text-muted"
+          className="flex h-11 w-8 items-center justify-center rounded-seg focus-visible:-outline-offset-3 text-muted hover:text-ink aria-disabled:opacity-30 aria-disabled:hover:text-muted"
         >
           <ChevronUpIcon className="h-4 w-4" />
         </button>
@@ -81,7 +74,7 @@ function Row<K extends string>({
           aria-label={`Move ${label} down`}
           aria-disabled={isLast}
           onClick={() => !isLast && onMove(1)}
-          className="flex h-11 w-8 items-center justify-center rounded-lg text-muted hover:text-ink aria-disabled:opacity-30 aria-disabled:hover:text-muted"
+          className="flex h-11 w-8 items-center justify-center rounded-seg focus-visible:-outline-offset-3 text-muted hover:text-ink aria-disabled:opacity-30 aria-disabled:hover:text-muted"
         >
           <ChevronDownIcon className="h-4 w-4" />
         </button>
@@ -151,28 +144,28 @@ export function EditUpNextSheet<K extends string>({
 
   return (
     <Modal open={open} onClose={onClose} sheet>
-      <div className="flex items-center justify-between px-4 pb-2 pt-6 sm:px-6">
-        <button
-          type="button"
-          onClick={onClose}
-          className="-ml-2 min-h-11 rounded-lg px-2 text-subhead text-accent"
-        >
-          Cancel
-        </button>
-        <h2 className="text-subhead font-semibold text-ink">Edit Up Next</h2>
-        <button
-          type="button"
-          onClick={() => {
-            onSave(draftOrder, draftHidden);
-            onClose();
-          }}
-          className="-mr-2 min-h-11 rounded-lg px-2 text-subhead font-semibold text-accent"
-        >
-          Done
-        </button>
-      </div>
-      <div className="px-4 pb-6 sm:px-6">
-        <p className="mb-2 mt-3 px-4 text-footnote text-muted">
+      <SheetDragArea className="sheet-bar">
+        <div className="flex">
+          <button type="button" onClick={onClose} className="btn-plain text-[1.0625rem] lg:text-subhead">
+            Cancel
+          </button>
+        </div>
+        <h2 className="truncate text-center text-[1.0625rem] font-semibold leading-snug text-ink">Edit Up Next</h2>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              onSave(draftOrder, draftHidden);
+              onClose();
+            }}
+            className="btn btn-prominent"
+          >
+            Done
+          </button>
+        </div>
+      </SheetDragArea>
+      <div className="px-4 pb-6 pt-1 lg:px-6">
+        <p className="type-footnote px-4 pb-3">
           Drag or use the arrows to reorder. Switch off anything you don&apos;t
           need.
         </p>
@@ -180,7 +173,7 @@ export function EditUpNextSheet<K extends string>({
           axis="y"
           values={draftOrder}
           onReorder={setDraftOrder}
-          className="divide-y divide-line overflow-hidden rounded-xl"
+          className="list-group"
         >
           {draftOrder.map((key, i) => (
             <Row
@@ -198,7 +191,7 @@ export function EditUpNextSheet<K extends string>({
         <p aria-live="polite" className="sr-only">
           {announcement}
         </p>
-        <p className="mt-2 px-4 text-footnote text-muted">
+        <p className="type-footnote mt-2 px-4">
           Shelves with nothing in them stay out of the way until they do.
         </p>
       </div>

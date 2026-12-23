@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import {
   SECTIONS,
   SECTION_BY_MEDIA,
@@ -10,7 +10,9 @@ import {
 } from "@/lib/sections";
 import type { BacklogItem, Profile } from "@/lib/types";
 import { ItemCard } from "@/components/ItemCard";
+import { WordFilter } from "@/components/ui/Controls";
 import { FriendItemModal } from "./FriendItemModal";
+import { TILE_GRID } from "./parts";
 
 /** Read-only browse of a friend's library, grouped by section. */
 export function FriendLibrary({
@@ -50,48 +52,22 @@ export function FriendLibrary({
 
   if (items.length === 0) {
     return (
-      <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-muted">
+      <p className="type-secondary">
         {profile.display_name} hasn&apos;t added anything visible to you yet.
       </p>
     );
   }
 
   return (
-    <>
-      <div className="flex flex-wrap gap-1.5">
-        {available.map((s) => {
-          const isActive = active === s;
-          return (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setActive(s)}
-              className={`relative rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
-                isActive ? "text-paper" : "text-muted hover:bg-ivory hover:text-ink"
-              }`}
-            >
-              {isActive && (
-                <motion.span
-                  layoutId="friend-lib-pill"
-                  className="absolute inset-0 rounded-full bg-ink"
-                  transition={{ type: "spring", duration: 0.45, bounce: 0.15 }}
-                />
-              )}
-              <span className="relative">
-                {SECTIONS[s].label}{" "}
-                <span className={isActive ? "text-paper/60" : "text-muted"}>
-                  {counts[s]}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+    <div>
+      <WordFilter
+        label={`${profile.display_name}'s library`}
+        options={available.map((s) => ({ value: s, label: SECTIONS[s].label, count: counts[s] }))}
+        value={active}
+        onChange={setActive}
+      />
 
-      <motion.div
-        layout
-        className="mt-6 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
-      >
+      <div className={`relative mt-3 ${TILE_GRID}`}>
         <AnimatePresence mode="popLayout" initial={false}>
           {visible.map((item, i) => (
             <ItemCard
@@ -103,7 +79,7 @@ export function FriendLibrary({
             />
           ))}
         </AnimatePresence>
-      </motion.div>
+      </div>
 
       <FriendItemModal
         item={selected}
@@ -111,6 +87,6 @@ export function FriendLibrary({
         mine={mineForSelected}
         onClose={() => setOpenId(null)}
       />
-    </>
+    </div>
   );
 }

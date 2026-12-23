@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SECTION_BY_MEDIA } from "@/lib/sections";
@@ -8,6 +7,11 @@ import { currentMonth, fetchTopPicks, monthLabel, shiftMonth, type TopPick } fro
 import type { BacklogItem, Profile } from "@/lib/types";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { FriendItemModal } from "./FriendItemModal";
+import { PosterTile, TileShapes } from "./parts";
+
+const SHELF = "shelf [--shelf-w:8.25rem] lg:[--shelf-w:9.125rem]";
+const STEP =
+  "flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-accent-icon active:opacity-50 disabled:cursor-default disabled:opacity-30 lg:h-8 lg:w-8";
 
 type FriendContext = { profile: Profile; myItemsByKey: Map<string, BacklogItem> };
 
@@ -46,38 +50,38 @@ export function TopPicksMonthSection({
 
   return (
     <section>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-bold text-ink">Top picks</h2>
-        <div className="flex items-center gap-0.5 rounded-full border border-line bg-surface p-1">
+      <div className="mb-1 lg:mb-3 lg:flex lg:items-center lg:justify-between">
+        <h2 className="type-heading text-ink">Top picks</h2>
+        <div className="flex items-center">
+          <span aria-live="polite" className="type-body mr-auto font-semibold text-ink lg:mr-2">
+            {monthLabel(month)}
+          </span>
           <button
             type="button"
             onClick={() => setMonth((m) => shiftMonth(m, -1))}
             aria-label="Previous month"
-            className="relative flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-2 text-muted transition-colors hover:bg-ivory hover:text-ink"
+            className={STEP}
           >
-            <ChevronLeftIcon className="h-4 w-4" />
+            <ChevronLeftIcon aria-hidden className="h-5 w-5" />
           </button>
-          <span className="min-w-[8rem] text-center text-sm font-medium text-ink">
-            {monthLabel(month)}
-          </span>
           <button
             type="button"
             onClick={() => setMonth((m) => shiftMonth(m, 1))}
             disabled={month >= currentMonth()}
             aria-label="Next month"
-            className="relative flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-2 text-muted transition-colors hover:bg-ivory hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted"
+            className={`${STEP} -mr-3 lg:-mr-1.5`}
           >
-            <ChevronRightIcon className="h-4 w-4" />
+            <ChevronRightIcon aria-hidden className="h-5 w-5" />
           </button>
         </div>
       </div>
 
-      {picks == null ? null : picks.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-muted">
-          No picks chosen for {monthLabel(month)}.
-        </p>
+      {picks == null ? (
+        <TileShapes count={3} className={SHELF} />
+      ) : picks.length === 0 ? (
+        <p className="type-secondary">No picks chosen for {monthLabel(month)}.</p>
       ) : (
-        <div className="grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-5">
+        <div className={SHELF}>
           {picks.map((p) => (
             <TopPickCard
               key={p.id}
@@ -103,32 +107,16 @@ export function TopPicksMonthSection({
 function TopPickCard({ item, onClick }: { item: BacklogItem; onClick?: () => void }) {
   const section = SECTION_BY_MEDIA[item.media_type];
   const content = (
-    <>
-      <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-line bg-ivory shadow-[0_1px_2px_rgba(38,37,33,0.06)]">
-        {item.cover_url ? (
-          <Image
-            src={item.cover_url}
-            alt=""
-            fill
-            sizes="(max-width: 640px) 45vw, 180px"
-            className="object-cover"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center font-display text-4xl text-line-strong">
-            {item.title.charAt(0)}
-          </div>
-        )}
-      </div>
-      <p className="mt-2 truncate px-0.5 text-sm font-medium text-ink">{item.title}</p>
-      <p className="truncate px-0.5 text-xs text-muted">{section.label}</p>
-    </>
+    <PosterTile title={item.title} coverUrl={item.cover_url} sizes="150px">
+      <span className="block truncate">{section.label}</span>
+    </PosterTile>
   );
   return onClick ? (
-    <button type="button" onClick={onClick} className="block w-full text-left">
+    <button type="button" onClick={onClick} className="block w-full cursor-pointer rounded-poster text-left active:opacity-80">
       {content}
     </button>
   ) : (
-    <Link href={`/${section.slug}`} className="block text-left">
+    <Link href={`/${section.slug}`} className="block rounded-poster text-left active:opacity-80">
       {content}
     </Link>
   );

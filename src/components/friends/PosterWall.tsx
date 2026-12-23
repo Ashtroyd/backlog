@@ -13,6 +13,7 @@ import {
 } from "@/lib/poster-wall";
 import { CoverImage } from "@/components/CoverImage";
 import { StarIcon } from "@/components/icons";
+import { Segmented } from "@/components/ui/Controls";
 
 /**
  * Everything a person has finished as a dense wall of covers, newest first
@@ -52,63 +53,34 @@ export function PosterWall({
 
   return (
     <section aria-labelledby="poster-wall-heading">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2
-            id="poster-wall-heading"
-            className="font-display text-xl font-bold text-ink"
-          >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="poster-wall-heading" className="type-heading break-words text-ink">
             {heading}
           </h2>
-          {total > 0 && (
-            <p className="mt-0.5 text-sm text-muted">
-              {total} finished
-            </p>
-          )}
+          {total > 0 && <p className="type-secondary">{total} finished</p>}
         </div>
         {total > 0 && (
-          <div
-            role="radiogroup"
-            aria-label="Sort wall"
-            className="flex rounded-[10px] bg-ivory p-0.5"
-          >
-            {(
-              [
-                ["recent", "Recent"],
-                ["rating", "Top rated"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={sort === value}
-                onClick={() => setSort(value)}
-                className={`min-h-9 rounded-lg px-3 text-footnote ${
-                  sort === value
-                    ? "bg-surface font-semibold text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)]"
-                    : "font-medium text-muted hover:text-ink"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Sort wall"
+            options={[
+              { value: "recent", label: "Recent" },
+              { value: "rating", label: "Top rated" },
+            ]}
+            value={sort}
+            onChange={setSort}
+            className="w-[11.25rem] shrink-0"
+          />
         )}
       </div>
 
       {total === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-muted">
-          {emptyText}
-        </p>
+        <p className="type-secondary">{emptyText}</p>
       ) : (
         <>
           {scopes.length > 2 && (
-            <div
-              role="radiogroup"
-              aria-label="Show on wall"
-              className="mb-4 flex flex-wrap gap-1.5"
-            >
+            // WordFilter's look; these have always been radios.
+            <div role="radiogroup" aria-label="Show on wall" className="word-filter mb-2">
               {scopes.map((s) => (
                 <button
                   key={s.value}
@@ -119,24 +91,19 @@ export function PosterWall({
                     setScope(s.value);
                     setExpanded(false);
                   }}
-                  className={`rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
-                    active === s.value
-                      ? "bg-ink text-paper"
-                      : "text-muted hover:bg-ivory hover:text-ink"
-                  }`}
                 >
-                  {s.label}{" "}
-                  <span
-                    className={active === s.value ? "text-paper/60" : "text-muted"}
-                  >
-                    {s.count}
+                  <span>
+                    {s.label}{" "}
+                    <span className={`font-normal tabular-nums ${active === s.value ? "" : "text-muted"}`}>
+                      {s.count}
+                    </span>
                   </span>
                 </button>
               ))}
             </div>
           )}
 
-          <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 sm:gap-2.5 lg:grid-cols-8">
+          <ul className="grid grid-cols-4 gap-x-2 gap-y-2.5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10">
             {shown.map((item) => (
               <li key={item.id}>
                 <Poster item={item} onOpen={onOpen} />
@@ -148,7 +115,7 @@ export function PosterWall({
             <button
               type="button"
               onClick={() => setExpanded(!expanded)}
-              className="mt-4 min-h-11 text-sm font-medium text-accent transition-colors hover:text-accent-hover"
+              className="btn-plain mt-4"
             >
               {expanded ? "Show less" : `Show all ${wall.length}`}
             </button>
@@ -169,18 +136,17 @@ function Poster({
   const label = `${item.title}${item.rating ? `, rated ${item.rating} of 5` : ""}`;
   const body = (
     <>
-      <div className="relative aspect-[2/3] overflow-hidden rounded-md bg-ivory shadow-[0_1px_2px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.06)] transition-transform duration-200 group-hover:-translate-y-0.5">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-thumb bg-fill shadow-poster transition-[filter] group-hover:brightness-105 group-active:opacity-80">
         <CoverImage
           src={item.cover_url}
           title={item.title}
-          sizes="(min-width: 1024px) 110px, (min-width: 640px) 16vw, 25vw"
-          className="object-cover"
+          sizes="(min-width: 1024px) 96px, (min-width: 640px) 16vw, 25vw"
         />
       </div>
       <p className="mt-1 flex h-4 items-center gap-0.5 text-caption2 text-muted">
         {item.rating ? (
           <>
-            <StarIcon className="h-3 w-3 text-accent" aria-hidden />
+            <StarIcon className="h-3 w-3 text-star" aria-hidden />
             {item.rating}
           </>
         ) : null}
@@ -188,7 +154,7 @@ function Poster({
     </>
   );
   const className =
-    "group block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+    "group block w-full rounded-thumb text-left";
   if (onOpen)
     return (
       <button

@@ -41,11 +41,11 @@ export function AppSkeleton() {
   );
 }
 
-/** Two shelves of grey posters — also Up Next's first-visit placeholder. */
-export function SkeletonShelves() {
+/** Shelves of grey posters — also Up Next's first-visit placeholder. */
+export function SkeletonShelves({ rows = 2 }: { rows?: 1 | 2 }) {
   return (
     <div aria-hidden className="animate-pulse overflow-hidden motion-reduce:animate-none">
-      {[0, 1].map((row) => (
+      {[0, 1].slice(0, rows).map((row) => (
         <div key={row} className="mt-7 lg:mt-9">
           <div className="h-5 w-28 rounded bg-fill" />
           <div className="mt-4 flex gap-3 lg:gap-5">

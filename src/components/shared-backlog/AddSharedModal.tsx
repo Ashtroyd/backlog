@@ -10,8 +10,18 @@ import { searchTitles, useDebouncedSearch } from "@/lib/use-debounced-search";
 import type { SearchResult } from "@/lib/types";
 import { Modal } from "@/components/Modal";
 import { CoverImage } from "@/components/CoverImage";
-import { Avatar } from "@/components/Avatar";
-import { CheckIcon, ChevronLeftIcon, PlusIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
+import { ChevronLeftIcon, PlusIcon, XIcon } from "@/components/icons";
+import { SearchField, Segmented } from "@/components/ui/Controls";
+import { Notice } from "@/components/ui/Feedback";
+import { ListGroup } from "@/components/ui/List";
+import {
+  PersonRow,
+  PosterRowShapes,
+  RowButton,
+  RowShapes,
+  SheetFieldBar,
+  TitleRow,
+} from "../friends/parts";
 
 /** Search a title, then pick which friend(s) to plan it with — each pick adds one joint shared-backlog row. */
 export function AddSharedModal({
@@ -95,150 +105,126 @@ export function AddSharedModal({
   return (
     <Modal open={open} onClose={onClose} sheet>
       {!picked ? (
-        <>
-          <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-3">
-            {SECTION_SLUGS.map((s) => {
-              const active = s === slug;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => {
-                    setSlug(s);
-                    setQuery("");
-                  }}
-                  className={`rounded-full px-3 py-1.5 text-footnote font-medium transition-colors ${
-                    active ? "bg-ivory text-ink" : "text-muted hover:text-ink"
-                  }`}
-                >
-                  {SECTIONS[s].label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-            <SearchIcon className="h-5 w-5 shrink-0 text-muted" />
-            <input
+        <div>
+          <h2 className="sr-only">Add to shared backlog</h2>
+          <SheetFieldBar
+            button={
+              <button type="button" onClick={onClose} aria-label="Close" className="btn-round">
+                <XIcon aria-hidden />
+              </button>
+            }
+          >
+            <SearchField
               autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onValueChange={setQuery}
               placeholder={section.searchPlaceholder}
               aria-label={section.searchPlaceholder}
-              className="w-full bg-transparent text-lg text-ink placeholder:text-muted"
             />
-            {searching && (
-              <SpinnerIcon className="h-4 w-4 shrink-0 animate-spin text-muted" />
-            )}
-          </div>
+          </SheetFieldBar>
 
-          <div className="max-h-[50vh] overflow-y-auto p-2">
-            {notice && (
-              <div className="m-2 rounded-xl bg-accent-soft px-4 py-3 text-sm leading-relaxed text-accent-hover">
-                {notice}
-              </div>
-            )}
-            {!notice && results.length === 0 && !searching && (
-              <p className="px-6 py-10 text-center text-sm leading-relaxed text-muted">
-                {query.trim().length < 2
-                  ? `Search for a ${section.singular} to plan with a friend.`
-                  : "No results found."}
-              </p>
-            )}
-
-            <ul className="divide-y divide-line/70">
-              {results.map((r) => (
-                <li key={r.externalId} className="flex items-center gap-3.5 px-3 py-2.5">
-                  <div className="relative h-16 w-11 shrink-0 overflow-hidden rounded-md bg-ivory">
-                    <CoverImage src={r.coverUrl} title={r.title} sizes="44px" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-subhead font-medium text-ink">{r.title}</p>
-                    <p className="truncate text-xs text-muted">
-                      {[r.year, r.genres.join(", ")].filter(Boolean).join(" · ")}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => choose(r)}
-                    className="flex shrink-0 items-center gap-1.5 rounded-full border border-line px-3.5 py-1.5 text-footnote font-medium text-ink transition-colors hover:border-line-strong hover:bg-ivory"
-                  >
-                    <PlusIcon className="h-3.5 w-3.5" />
-                    Pick
-                  </button>
-                </li>
+          <div className="space-y-4 px-4 pb-8 pt-3 lg:px-6">
+            <Segmented
+              label="Type"
+              role="pressed"
+              options={SECTION_SLUGS.map((s) => ({ value: s, label: SECTIONS[s].label }))}
+              value={slug}
+              onChange={(s) => {
+                setSlug(s);
+                setQuery("");
+              }}
+            />
+            {notice && <Notice kind="error">{notice}</Notice>}
+            {!notice && results.length === 0 &&
+              (searching ? (
+                <PosterRowShapes count={3} />
+              ) : (
+                <p className="type-secondary py-10 text-center">
+                  {query.trim().length < 2
+                    ? `Search for a ${section.singular} to plan with a friend.`
+                    : "No results found."}
+                </p>
               ))}
-            </ul>
+
+            {results.length > 0 && (
+              <ListGroup as="ul">
+                {results.map((r) => (
+                  <li key={r.externalId}>
+                    <TitleRow
+                      title={r.title}
+                      coverUrl={r.coverUrl}
+                      detail={[r.year, r.genres.join(", ")].filter(Boolean).join(" · ")}
+                      trailing={
+                        <RowButton onClick={() => choose(r)}>
+                          <PlusIcon aria-hidden /> Pick
+                        </RowButton>
+                      }
+                    />
+                  </li>
+                ))}
+              </ListGroup>
+            )}
           </div>
-        </>
+        </div>
       ) : (
-        <div className="p-5">
-          <button
-            type="button"
-            onClick={() => setPicked(null)}
-            className="mb-3 flex items-center gap-1 text-sm font-medium text-muted transition-colors hover:text-ink"
-          >
-            <ChevronLeftIcon className="h-4 w-4" />
-            Back to search
-          </button>
+        <div>
+          <SheetFieldBar
+            button={
+              <button
+                type="button"
+                onClick={() => setPicked(null)}
+                aria-label="Back to search"
+                title="Back to search"
+                className="btn-round"
+              >
+                <ChevronLeftIcon aria-hidden />
+              </button>
+            }
+          />
 
-          <div className="flex items-center gap-3">
-            <div className="relative h-16 w-11 shrink-0 overflow-hidden rounded-md bg-ivory">
-              <CoverImage src={picked.coverUrl} title={picked.title} sizes="44px" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="truncate font-display text-lg font-semibold text-ink">
-                {picked.title}
-              </h2>
-              <p className="text-sm text-muted">Plan this with a friend</p>
-            </div>
-          </div>
-
-          <div className="mt-4 max-h-[45vh] overflow-y-auto">
-            {friends === null ? (
-              <div className="flex justify-center py-8">
-                <SpinnerIcon className="h-5 w-5 animate-spin text-muted" />
+          <div className="px-4 pb-8 pt-2 lg:px-6">
+            <div className="mb-5 flex items-center gap-3">
+              <div className="relative h-15 w-10 shrink-0 overflow-hidden rounded-thumb bg-fill shadow-poster">
+                <CoverImage src={picked.coverUrl} title={picked.title} sizes="40px" />
               </div>
+              <div className="min-w-0">
+                <h2 className="line-clamp-2 break-words text-[1.0625rem] font-semibold leading-snug text-ink">
+                  {picked.title}
+                </h2>
+                <p className="type-secondary">Plan this with a friend</p>
+              </div>
+            </div>
+
+            {friends === null ? (
+              <RowShapes count={3} size={40} />
             ) : friends.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted">
+              <p className="type-secondary py-8 text-center">
                 Add some friends first to build a shared backlog with them.
               </p>
             ) : (
-              <ul className="space-y-1">
+              <ListGroup as="ul">
                 {friends.map((f) => {
                   const shared = sharedWith.has(f.profile.id);
+                  const busy = busyId === f.profile.id;
                   return (
-                    <li key={f.friendshipId} className="flex items-center gap-3 px-1 py-1.5">
-                      <Avatar profile={f.profile} size={38} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-ink">
-                          {f.profile.display_name}
-                        </p>
-                        <p className="truncate text-xs text-muted">@{f.profile.username}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => share(f)}
-                        disabled={shared || busyId === f.profile.id}
-                        className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
-                          shared
-                            ? "bg-sage-soft text-sage"
-                            : "bg-accent-fill text-white hover:bg-accent-fill-hover"
-                        }`}
-                      >
-                        {busyId === f.profile.id ? (
-                          <SpinnerIcon className="h-3.5 w-3.5 animate-spin" />
-                        ) : shared ? (
-                          <>
-                            <CheckIcon className="h-3.5 w-3.5" /> Added
-                          </>
-                        ) : (
-                          "Add"
-                        )}
-                      </button>
+                    <li key={f.friendshipId}>
+                      <PersonRow
+                        profile={f.profile}
+                        trailing={
+                          <RowButton
+                            onClick={() => share(f)}
+                            disabled={shared || busy}
+                            busy={busy}
+                            done={shared}
+                          >
+                            {shared ? "Added" : "Add"}
+                          </RowButton>
+                        }
+                      />
                     </li>
                   );
                 })}
-              </ul>
+              </ListGroup>
             )}
           </div>
         </div>

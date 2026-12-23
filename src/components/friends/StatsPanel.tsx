@@ -3,8 +3,9 @@
 import { SECTIONS, SECTION_SLUGS } from "@/lib/sections";
 import type { BacklogItem } from "@/lib/types";
 import { StarRating } from "@/components/StarRating";
+import { ListGroup, ListRow } from "@/components/ui/List";
 
-/** Compact library stats: headline tiles, per-section counts, yearly bars. */
+/** Compact library stats: headline numbers, per-section counts, yearly bars. */
 export function StatsPanel({ items }: { items: BacklogItem[] }) {
   if (items.length === 0) return null;
 
@@ -29,71 +30,61 @@ export function StatsPanel({ items }: { items: BacklogItem[] }) {
     { label: "Titles", value: String(items.length) },
     { label: "Completed", value: String(completed.length) },
     { label: `Done in ${thisYear}`, value: String(completedIn(thisYear)) },
+    { label: "Avg rating", value: avg != null ? avg.toFixed(1) : "–" },
   ];
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-5">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <div className="space-y-6">
+      <div className="list-group grid grid-cols-2">
         {tiles.map((t) => (
-          <div key={t.label}>
-            <p className="font-display text-2xl font-bold text-ink">{t.value}</p>
-            <p className="text-xs text-muted">{t.label}</p>
+          <div
+            key={t.label}
+            className="border-line p-4 even:border-l-[0.5px] [&:nth-child(n+3)]:border-t-[0.5px]"
+          >
+            <p className="type-footnote">{t.label}</p>
+            <p className="type-stat text-ink">{t.value}</p>
+            {t.label === "Avg rating" && avg != null && (
+              <div className="mt-1">
+                <StarRating value={Math.round(avg * 2) / 2} size={12} />
+              </div>
+            )}
           </div>
         ))}
-        <div>
-          {avg != null ? (
-            <>
-              <div className="flex h-8 items-center">
-                <StarRating value={Math.round(avg * 2) / 2} size={15} />
-              </div>
-              <p className="text-xs text-muted">
-                Avg rating · {avg.toFixed(1)}
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="font-display text-2xl font-bold text-muted">–</p>
-              <p className="text-xs text-muted">Avg rating</p>
-            </>
-          )}
-        </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-1.5 border-t border-line pt-4">
+      <ListGroup>
         {SECTION_SLUGS.map((slug) => {
           const n = items.filter(
             (i) => i.media_type === SECTIONS[slug].mediaType,
           ).length;
           if (n === 0) return null;
           return (
-            <span
+            <ListRow
               key={slug}
-              className="rounded-full bg-ivory px-2.5 py-1 text-xs text-body"
-            >
-              {SECTIONS[slug].label} {n}
-            </span>
+              title={SECTIONS[slug].label}
+              trailing={<span className="tabular-nums text-muted">{n}</span>}
+            />
           );
         })}
-      </div>
+      </ListGroup>
 
       {completed.length > 0 && (
-        <div className="mt-5 border-t border-line pt-4">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
-            Completed per year
-          </p>
-          <div className="flex items-end gap-3">
+        <ListGroup heading="Completed per year">
+          <div className="flex items-end justify-between gap-2 px-4 pb-3 pt-4">
             {yearCounts.map(({ year, n }) => (
-              <div key={year} className="flex flex-col items-center gap-1">
-                <span className="text-xs text-body">{n}</span>
+              <div key={year} className="flex flex-1 flex-col items-center gap-1 tabular-nums">
+                <span className="text-caption2 text-ink">{n}</span>
                 <div
-                  className="w-8 rounded-t bg-accent/70"
-                  style={{ height: `${8 + (n / maxYear) * 48}px` }}
+                  className={`w-8 forced-colors:bg-[CanvasText] ${n > 0 ? "rounded-t" : ""} ${
+                    n > 0 && n === maxYear ? "bg-bar-strong" : "bg-bar"
+                  }`}
+                  style={{ height: n > 0 ? `${8 + (n / maxYear) * 72}px` : "2px" }}
                 />
                 <span className="text-caption2 text-muted">{year}</span>
               </div>
             ))}
           </div>
-        </div>
+        </ListGroup>
       )}
     </div>
   );
