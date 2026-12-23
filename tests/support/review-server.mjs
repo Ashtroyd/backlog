@@ -290,7 +290,7 @@ http
       const isLinks = url.pathname.endsWith("steam_links");
       const table = isLinks ? steamLinks : steamPlaytime;
       const key = (r) => isLinks ? r.user_id : `${r.user_id}:${r.appid}`;
-      const matched = table.filter((row) => matches(row, url.searchParams) && matchesEither(row, url.searchParams.get("or")));
+      const matched = table.filter((row) => matches(row, url.searchParams));
       if (req.method === "POST") {
         const input = await body(req);
         for (const row of Array.isArray(input) ? input : [input]) {
@@ -454,7 +454,7 @@ http
     if (url.pathname === "/auth/v1/user") return json(res, user);
     const table = tables[url.pathname.replace("/rest/v1/", "")];
     if (table) {
-      const rows = table.filter((row) => matches(row, url.searchParams));
+      const rows = table.filter((row) => matches(row, url.searchParams) && matchesEither(row, url.searchParams.get("or")));
       if (req.method === "PATCH") {
         const patch = await body(req);
         for (const row of rows) Object.assign(row, patch);
