@@ -33,9 +33,9 @@ export function AppSkeleton() {
           <SkeletonShelves />
         </div>
       </div>
-      <div className="fixed inset-x-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] mx-auto flex max-w-[27.5rem] gap-2.5 lg:hidden">
-        <div className="glass h-[3.875rem] flex-1 rounded-full" />
-        <div className="glass h-[3.875rem] w-[3.875rem] rounded-full" />
+      <div className="fixed inset-x-[min(1rem,16px)] bottom-[calc(min(0.75rem,12px)+env(safe-area-inset-bottom))] mx-auto flex max-w-[min(27.5rem,440px)] gap-[min(0.625rem,10px)] lg:hidden">
+        <div className="glass h-[min(3.875rem,62px)] flex-1 rounded-full" />
+        <div className="glass h-[min(3.875rem,62px)] w-[min(3.875rem,62px)] rounded-full" />
       </div>
     </div>
   );

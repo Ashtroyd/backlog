@@ -300,7 +300,7 @@ function RequestRow({
         profile={conn.profile}
         href={`/friends/${conn.profile.username}`}
         trailing={
-          <span className="flex shrink-0 items-center gap-3">
+          <span className="flex flex-wrap items-center justify-end gap-[min(0.75rem,12px)]">
             {incoming && (
               <RowButton onClick={accept} disabled={busy}>
                 <CheckIcon aria-hidden /> Accept

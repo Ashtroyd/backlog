@@ -24,6 +24,10 @@ type Rect = { left: number; width: number };
  * press-and-hold-and-drag: touch down anywhere on the bar and a glass
  * pill tracks your finger, snapping between tabs, and lifts to navigate
  * wherever it lands — a normal tap still navigates instantly.
+ *
+ * Like Apple's, it doesn't grow with the reader's text size: every rem size is
+ * capped at its normal pixel size, or the labels would run into each other.
+ * AppSkeleton draws the same shapes.
  */
 export function BottomNav() {
   const pathname = usePathname();
@@ -106,12 +110,12 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-4 z-30 mx-auto flex max-w-[27.5rem] items-center gap-2.5 lg:hidden"
-      style={{ bottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
+      className="fixed inset-x-[min(1rem,16px)] z-30 mx-auto flex max-w-[min(27.5rem,440px)] items-center gap-[min(0.625rem,10px)] lg:hidden"
+      style={{ bottom: "calc(min(0.75rem, 12px) + env(safe-area-inset-bottom))" }}
     >
       <div
         ref={containerRef}
-        className="glass relative grid min-h-[3.875rem] flex-1 touch-none grid-cols-3 rounded-full p-1"
+        className="glass relative grid min-h-[min(3.875rem,62px)] flex-1 touch-none grid-cols-3 rounded-full p-[min(0.25rem,4px)]"
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
@@ -119,7 +123,7 @@ export function BottomNav() {
         <AnimatePresence>
           {dragRect && (
             <motion.div
-              className="pointer-events-none absolute inset-y-1 rounded-full bg-fill"
+              className="pointer-events-none absolute inset-y-[min(0.25rem,4px)] rounded-full bg-fill"
               initial={{ opacity: 0, left: dragRect.left, width: dragRect.width }}
               animate={{ opacity: 1, left: dragRect.left, width: dragRect.width }}
               exit={{ opacity: 0, transition: { duration: 0.15 } }}
@@ -144,14 +148,14 @@ export function BottomNav() {
               e.preventDefault();
               if (href !== pathname) router.push(href);
             }}
-            className={`relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-full text-[0.6875rem] font-semibold leading-[1.1875] tracking-normal text-ink transition-colors active:bg-fill ${
+            className={`relative z-10 flex flex-col items-center justify-center gap-[min(0.125rem,2px)] rounded-full text-[min(0.6875rem,11px)] font-semibold leading-[1.1875] tracking-normal text-ink transition-colors active:bg-fill ${
               lit && !dragRect ? "bg-fill forced-colors:outline" : ""
             }`}
           >
             <span className="relative">
-              {lit ? <Filled className="h-6 w-6 text-accent-icon" /> : <Icon className="h-6 w-6" />}
+              {lit ? <Filled className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)] text-accent-icon" /> : <Icon className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)]" />}
               {!!badge && (
-                <span className="badge absolute -right-2 -top-1">
+                <span className="badge absolute -right-[min(0.5rem,8px)] -top-[min(0.25rem,4px)] h-[min(1rem,16px)] min-w-[min(1rem,16px)] px-[min(0.25rem,4px)] text-[min(0.6875rem,11px)]">
                   {badge > 9 ? "9+" : badge}
                 </span>
               )}
@@ -166,9 +170,9 @@ export function BottomNav() {
         type="button"
         aria-label="Search"
         onClick={() => openCommandPalette()}
-        className="glass flex h-[3.875rem] w-[3.875rem] shrink-0 items-center justify-center rounded-full text-ink transition-transform active:scale-[0.98]"
+        className="glass flex h-[min(3.875rem,62px)] w-[min(3.875rem,62px)] shrink-0 items-center justify-center rounded-full text-ink transition-transform active:scale-[0.98]"
       >
-        <SearchIcon className="h-6 w-6" />
+        <SearchIcon className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)]" />
       </button>
     </nav>
   );

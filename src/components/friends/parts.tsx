@@ -176,7 +176,7 @@ export function PersonRow({
       ) : (
         <span className="flex min-w-0 flex-[1_1_6.5rem] items-center gap-3">{person}</span>
       )}
-      {trailing && <span className="ml-auto flex shrink-0 items-center">{trailing}</span>}
+      {trailing && <span className="ml-auto flex max-w-full shrink-0 items-center">{trailing}</span>}
     </div>
   );
 }
