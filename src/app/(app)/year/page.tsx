@@ -9,7 +9,9 @@ import { buildYearStory, storyYears, UNLOCK_AT, type StoryItem, type YearStory }
 import type { Goal } from "@/lib/goals";
 import { CoverImage } from "@/components/CoverImage";
 import { GoalBars } from "@/components/Goals";
+import { PlaytimeSection } from "@/components/Playtime";
 import { StarIcon } from "@/components/icons";
+import { buildPlaytime, type Playtime } from "@/lib/playtime";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const TYPE_LABEL = { game: "Games", movie: "Films", series: "Series", anime: "Anime" } as const;
@@ -153,9 +155,14 @@ function Bookend({ label, item }: { label: string; item: StoryItem }) {
   );
 }
 
-function Story({ story, goals }: { story: YearStory; goals: Goal[] }) {
+const HOURS_FROM = {
+  logged: "From diary sessions",
+  finished: "On games you finished",
+  both: "Diary sessions and games you finished",
+} as const;
+
+function Story({ story, goals, playtime }: { story: YearStory; goals: Goal[]; playtime: Playtime }) {
   const overall = goals.find((g) => g.scope === "all");
-  const hours = story.hoursLogged ?? (story.hoursOnFinishedGames > 0 ? story.hoursOnFinishedGames : null);
   const typeEntries = (Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[]).filter((t) => story.byType[t] > 0);
 
   return (
@@ -171,8 +178,8 @@ function Story({ story, goals }: { story: YearStory; goals: Goal[] }) {
           <Tile label="Finished" value={fmt(story.finished.length)} detail={typeEntries.map((t) => `${story.byType[t]} ${TYPE_LABEL[t].toLowerCase()}`).join(" · ") || undefined} />
           <Tile
             label="Hours played"
-            value={hours != null ? fmt(hours) : "–"}
-            detail={story.hoursLogged != null ? "From diary sessions" : hours != null ? "On games you finished" : "Log game sessions to count them"}
+            value={story.hoursPlayed != null ? fmt(story.hoursPlayed) : "–"}
+            detail={story.hoursFrom ? HOURS_FROM[story.hoursFrom] : "Log game sessions to count them"}
           />
           <Tile label="Episodes" value={fmt(story.episodesWatched)} detail="From your watch history" />
           <Tile label="Active days" value={fmt(story.activeDays)} detail="Days with something logged" />
@@ -194,6 +201,8 @@ function Story({ story, goals }: { story: YearStory; goals: Goal[] }) {
           <CoverRow items={story.topRated} />
         </section>
       )}
+
+      <PlaytimeSection playtime={playtime} period={String(story.year)} />
 
       <div className="grid gap-3 sm:grid-cols-2">
         {story.busiestDay && (
@@ -222,7 +231,8 @@ function Story({ story, goals }: { story: YearStory; goals: Goal[] }) {
 
       <p className="text-footnote leading-relaxed text-muted">
         Finishes are grouped by completion date in UTC, like the monthly recap. Hours come from game sessions in your
-        diary; episodes from your watch history. Ratings reflect your library today.
+        diary, including those synced from Steam. A game you finished counts its full hours when that&rsquo;s more, which
+        can include play from earlier years. Episodes come from your watch history. Ratings reflect your library today.
       </p>
     </div>
   );
@@ -279,6 +289,11 @@ function YearContent({ userId, year, onYears }: { userId: string; year: number; 
     [state.data, year],
   );
 
+  const playtime = useMemo(
+    () => (state.data ? buildPlaytime(String(year), state.data.entries, state.data.items, state.data.steam) : null),
+    [state.data, year],
+  );
+
   if (state.error) {
     return (
       <div role="status" className="rounded-2xl bg-surface p-6">
@@ -289,9 +304,16 @@ function YearContent({ userId, year, onYears }: { userId: string; year: number; 
       </div>
     );
   }
-  if (!story || !state.data) return <p role="status" className="py-10 text-muted">Loading your year…</p>;
-  if (story.activity < UNLOCK_AT) return <Teaser story={story} current={year === new Date().getUTCFullYear()} />;
-  return <Story story={story} goals={state.data.goals} />;
+  if (!story || !playtime || !state.data) return <p role="status" className="py-10 text-muted">Loading your year…</p>;
+  if (story.activity < UNLOCK_AT) {
+    return (
+      <div className="space-y-8">
+        <Teaser story={story} current={year === new Date().getUTCFullYear()} />
+        <PlaytimeSection playtime={playtime} period={String(year)} />
+      </div>
+    );
+  }
+  return <Story story={story} goals={state.data.goals} playtime={playtime} />;
 }
 
 export default function YearPage() {

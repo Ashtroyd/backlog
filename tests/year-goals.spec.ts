@@ -48,8 +48,13 @@ test('set goals on Up Next, clear one, and read a year in Backlog', async ({ pag
   await expect(page.getByRole('heading', { name: '5 titles finished.' })).toBeVisible();
   await expect(page.getByText('You rated them 4.4/5 on average.')).toBeVisible();
   const numbers = page.getByRole('region', { name: 'The year in numbers' });
-  await expect(numbers.getByText('4.5', { exact: true })).toBeVisible();
-  await expect(numbers.getByText('From diary sessions')).toBeVisible();
+  // 4.5h of sessions sit inside the finished game's total (8h or more), so it counts once.
+  const finishedHours = (await state()).items.find((i: { id: string }) => i.id === 'game-1').hours_played;
+  await expect(numbers.getByText(String(finishedHours), { exact: true })).toBeVisible();
+  await expect(numbers.getByText('On games you finished')).toBeVisible();
+  const played = page.getByRole('region', { name: 'Time played' });
+  await expect(played.getByText('4 h 30 min across 1 game, from your diary.')).toBeVisible();
+  await expect(played.getByRole('listitem').filter({ hasText: 'Beast of Reincarnation' })).toBeVisible();
   await expect(page.getByText('March was your busiest month, with 3 finishes.')).toBeVisible();
   await expect(page.getByRole('table', { name: `Titles finished each month of ${lastYear}` }).getByRole('row', { name: 'March 3' })).toHaveCount(1);
   await expect(page.getByText('Goal pace 1/mo')).toBeVisible();

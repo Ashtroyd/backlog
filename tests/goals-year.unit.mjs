@@ -56,14 +56,15 @@ test("year story: finishes by type and month, hours, episodes, busiest day", () 
     { ...done("series", "2026-04-01T12:00:00Z"), status: "in_progress", completed_at: null },
   ];
   const s = buildYearStory(2026, items,
-    [{ logged_on: "2026-03-03", minutes: 90 }, { logged_on: "2026-03-03", minutes: null }, { logged_on: "2025-12-31", minutes: 600 }],
+    [{ item_id: "other", logged_on: "2026-03-03", minutes: 90 }, { item_id: "other", logged_on: "2026-03-03", minutes: null }, { item_id: "other", logged_on: "2025-12-31", minutes: 600 }],
     [{ watched_on: "2026-03-03", episodes: [{}, {}, {}] }, { watched_on: "2026-02-01", episodes: [{}] }]);
   assert.equal(s.finished.length, 3);
   assert.deepEqual(s.byType, { game: 1, movie: 1, series: 0, anime: 1 });
   assert.deepEqual(s.byMonth.slice(0, 4), [2, 0, 1, 0]);
   assert.equal(s.busiestMonth, 0);
-  assert.equal(s.hoursLogged, 1.5);
-  assert.equal(s.hoursOnFinishedGames, 30.5);
+  // A few synced sessions add to the hours on finished games, never replace them.
+  assert.equal(s.hoursPlayed, 32);
+  assert.equal(s.hoursFrom, "both");
   assert.equal(s.episodesWatched, 4);
   assert.deepEqual(s.busiestDay, { date: "2026-03-03", count: 4 });
   assert.equal(s.activeDays, 4);
@@ -80,7 +81,17 @@ test("an empty year has no busiest month or day, and the picker always offers th
   const s = buildYearStory(2030, [], [], []);
   assert.equal(s.busiestMonth, null);
   assert.equal(s.busiestDay, null);
-  assert.equal(s.hoursLogged, null);
+  assert.equal(s.hoursPlayed, null);
+  assert.equal(s.hoursFrom, null);
   assert.equal(s.activity < UNLOCK_AT, true);
   assert.deepEqual(storyYears([done("game", "2024-05-01T00:00:00Z"), done("game", "2024-06-01T00:00:00Z")], new Date("2026-01-01T00:00:00Z")), [2026, 2024]);
+});
+
+test("year hours take the larger of logged and finished hours per game, never both", () => {
+  const game = (id, hours_played) => ({ ...done("game", "2026-05-01T12:00:00Z"), id, hours_played });
+  const log = (item_id, minutes) => ({ item_id, logged_on: "2026-05-01", minutes });
+  const hours = (items, entries) => (({ hoursPlayed, hoursFrom }) => [hoursPlayed, hoursFrom])(buildYearStory(2026, items, entries, []));
+  assert.deepEqual(hours([game("a", 8)], [log("a", 270)]), [8, "finished"], "sessions already inside the total");
+  assert.deepEqual(hours([game("a", 2)], [log("a", 180)]), [3, "logged"]);
+  assert.deepEqual(hours([game("a", 8)], [log("b", 60)]), [9, "both"]);
 });
