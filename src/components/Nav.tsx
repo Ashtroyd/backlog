@@ -1,111 +1,109 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "motion/react";
+import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/backlog-store";
-import { openCommandPalette } from "@/lib/command-palette-bus";
-import { activeTab, useLibraryHref, type TabKey } from "@/lib/last-section";
-import { useOpenAccount, useUnread } from "@/lib/nav-context";
+import { useOpenAccount } from "@/lib/nav-context";
 import { NotificationCenter } from "./NotificationCenter";
 import { Avatar } from "./Avatar";
-import { SearchIcon } from "./icons";
+import { usePageBar } from "./ui/PageHeader";
 
 /**
- * Top bar for phones and tablets (the sidebar takes over at lg). Phones get
- * just the wordmark, notifications and your avatar — the floating tab bar
- * handles navigation. Tablets also show the three tabs and search inline,
- * the way iPadOS moves the tab bar to the top.
+ * Top bar for phones and tablets (the sidebar takes over at lg): the page's
+ * own buttons, notifications and your avatar. Clear at the top of a page; as
+ * the page's large title scrolls away it turns to glass and shows the title
+ * small. The page fills it in through <PageHeader>; a page without one gets
+ * the bell and avatar on a row of their own.
  */
 export default function Nav() {
   const pathname = usePathname();
   const { profile } = useAuth();
-  const unread = useUnread();
   const openAccount = useOpenAccount();
-  const libraryHref = useLibraryHref();
-  const current = activeTab(pathname);
+  const page = usePageBar();
+  const header = page?.header ?? null;
+  const barRef = useRef<HTMLDivElement>(null);
+  const trailingRef = useRef<HTMLDivElement>(null);
 
-  const tabs: { key: TabKey; href: string; label: string; badge?: number }[] = [
-    { key: "upnext", href: "/", label: "Up Next" },
-    { key: "library", href: libraryHref, label: "Library" },
-    { key: "friends", href: "/friends", label: "Friends", badge: unread },
-  ];
+  // Written straight to the elements, so scrolling never re-renders.
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const scrolled = window.scrollY > 6;
+      let gone = false;
+      if (header) {
+        // The large title counts as gone once most of it is above the screen.
+        const { bottom } = header.heading.getBoundingClientRect();
+        gone = scrolled && bottom < (header.below ? 52 : 26);
+      }
+      root.toggleAttribute("data-scrolled", scrolled);
+      bar.toggleAttribute("data-compact", gone);
+      bar.toggleAttribute("data-glass", header && !header.below ? gone : scrolled);
+    };
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [header]);
+
+  // How much room the buttons take, so a large title beside them wraps in time.
+  useEffect(() => {
+    const el = trailingRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() =>
+      document.documentElement.style.setProperty("--bar-trailing", `${el.offsetWidth}px`),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/70 bg-paper/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150 lg:hidden">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:h-16 sm:px-6">
-        <Link
-          href="/"
-          className="shrink-0 font-brand text-xl font-semibold tracking-tight text-ink"
-        >
-          Backlog<span className="text-accent">.</span>
-        </Link>
-
-        <nav
-          aria-label="Main"
-          className="hidden flex-1 items-center justify-center sm:flex"
-        >
-          <div className="flex rounded-full bg-ivory p-1">
-            {tabs.map((t) => {
-              const active = current === t.key;
-              return (
-                <Link
-                  key={t.key}
-                  href={t.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`relative flex min-h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors ${
-                    active ? "text-ink" : "text-muted hover:text-ink"
+    <div
+      ref={barRef}
+      className="page-bar lg:hidden"
+      data-header={header ? "" : undefined}
+      data-eyebrow={header?.eyebrow ? "" : undefined}
+    >
+      <div className="page-bar-row">
+        <span aria-hidden className="page-bar-glass" />
+        <div ref={page?.setLeading} className="flex min-h-11 items-center" />
+        <span aria-hidden className="page-bar-title truncate text-center text-[1.0625rem] font-semibold leading-snug text-ink">
+          {header?.title}
+        </span>
+        <div className="flex justify-end">
+          <div ref={trailingRef} className="flex items-center gap-2">
+            <div ref={page?.setActions} className="flex items-center gap-2 empty:hidden" />
+            <NotificationCenter />
+            {profile && (
+              <button
+                type="button"
+                onClick={openAccount}
+                title="Account"
+                aria-label="Account"
+                className="-mx-1.5 flex h-11 w-11 items-center justify-center rounded-full transition-opacity hover:opacity-80 active:opacity-60"
+              >
+                <span
+                  className={`flex rounded-full ${
+                    pathname === "/profile" ? "ring-2 ring-accent ring-offset-2 ring-offset-page" : ""
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="top-tab-thumb"
-                      className="absolute inset-0 rounded-full bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
-                      transition={{ type: "spring", duration: 0.45, bounce: 0.15 }}
-                    />
-                  )}
-                  <span className="relative">{t.label}</span>
-                  {!!t.badge && (
-                    <span className="relative h-2 w-2 rounded-full bg-accent" />
-                  )}
-                </Link>
-              );
-            })}
+                  <Avatar profile={profile} size={32} />
+                </span>
+              </button>
+            )}
           </div>
-        </nav>
-
-        <div className="ml-auto flex items-center gap-1 sm:ml-0">
-          <button
-            type="button"
-            title="Search (⌘K)"
-            aria-label="Search"
-            onClick={() => openCommandPalette()}
-            className="hidden h-11 w-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-ivory hover:text-ink sm:flex"
-          >
-            <SearchIcon className="h-[18px] w-[18px]" />
-          </button>
-          <NotificationCenter />
-          {profile && (
-            <button
-              type="button"
-              onClick={openAccount}
-              title="Account"
-              aria-label="Account"
-              className={`flex h-11 w-11 items-center justify-center rounded-full transition-opacity hover:opacity-80`}
-            >
-              <span
-                className={`rounded-full ${
-                  pathname === "/profile"
-                    ? "ring-2 ring-accent ring-offset-2 ring-offset-paper"
-                    : ""
-                }`}
-              >
-                <Avatar profile={profile} size={32} />
-              </span>
-            </button>
-          )}
         </div>
       </div>
-    </header>
+    </div>
   );
 }

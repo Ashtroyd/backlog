@@ -43,20 +43,20 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <Modal open={Boolean(options)} onClose={() => settle(false)}>
+      <Modal open={Boolean(options)} onClose={() => settle(false)} size="small">
         {options && (
-          <div className="p-6">
-            <h2 className="font-display text-lg font-semibold text-ink">
+          <div className="p-5">
+            <h2 className="text-[1.0625rem] font-semibold leading-snug text-ink">
               {options.title}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-body">
+            <p className="mt-1.5 text-subhead text-body">
               {options.message}
             </p>
-            <div className="mt-6 flex items-center justify-end gap-2">
+            <div className="mt-5 flex items-center gap-2 *:flex-1 sm:justify-end sm:*:flex-none">
               <button
                 type="button"
                 onClick={() => settle(false)}
-                className="rounded-full px-4 py-2 text-sm font-medium text-muted transition-colors hover:bg-ivory hover:text-ink"
+                className="btn"
               >
                 Cancel
               </button>
@@ -64,11 +64,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 autoFocus
                 onClick={() => settle(true)}
-                className={`rounded-full px-5 py-2.5 text-sm font-medium text-white transition-colors ${
-                  options.danger
-                    ? "bg-accent-fill hover:bg-accent-fill-hover"
-                    : "bg-ink hover:opacity-90"
-                }`}
+                className={`btn ${options.danger ? "btn-destructive" : "btn-prominent"}`}
               >
                 {options.confirmLabel ?? "Confirm"}
               </button>

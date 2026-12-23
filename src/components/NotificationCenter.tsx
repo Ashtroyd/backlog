@@ -184,14 +184,14 @@ export function NotificationCenter({
       <button
         type="button"
         title="Notifications"
+        aria-label={badge > 0 ? `Notifications, ${badge} new` : "Notifications"}
         onClick={openPanel}
-        className={`relative flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-ivory hover:text-ink ${
-          open ? "bg-ivory text-ink" : "text-muted"
-        }`}
+        aria-expanded={open}
+        className={`btn-round ${align === "left" && !open ? "bg-transparent" : ""}`}
       >
-        <BellIcon className="h-[18px] w-[18px]" />
+        <BellIcon aria-hidden />
         {badge > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-fill px-1 text-caption2 font-semibold text-white">
+          <span className="badge absolute right-0 top-0 lg:-right-px lg:-top-px">
             {badge > 9 ? "9+" : badge}
           </span>
         )}
@@ -210,7 +210,7 @@ export function NotificationCenter({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.97 }}
               transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-              className={`absolute ${align === "left" ? "left-0" : "right-0"} top-12 z-50 w-80 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_12px_32px_rgba(38,37,33,0.16)]`}
+              className={`absolute ${align === "left" ? "left-0 top-9" : "-right-[2.875rem] top-13"} z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-menu bg-[var(--glass-menu)] shadow-[var(--glass-edge),var(--lift-float)] [backdrop-filter:var(--glass-blur)]`}
             >
               <div className="flex gap-1 border-b border-line p-1.5">
                 <TabButton
@@ -406,7 +406,7 @@ function TabButton({
     >
       {label}
       {count > 0 && (
-        <span className="ml-1.5 rounded-full bg-accent-fill px-1.5 py-0.5 text-caption2 font-semibold text-white">
+        <span className="ml-1.5 rounded-full bg-badge px-1.5 py-0.5 text-caption2 font-semibold text-white">
           {count}
         </span>
       )}

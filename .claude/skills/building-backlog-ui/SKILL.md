@@ -9,9 +9,9 @@ Start from `backlog-feature` (where files go, tokens, checklist). This covers ho
 
 ## It's a client app
 
-- `AppShell` gates on the session, then renders `Sidebar` (from 1024 px), `Nav` (below it),
-  `BottomNav` (below 640 px) and the page. All three navs share `activeTab` in `last-section.ts` and the
-  unread count in `nav-context.ts`; change them together.
+- `AppShell` gates on the session, then renders `Sidebar` (from 1024 px), or `Nav` (the bar with page
+  buttons, bell and avatar) and `BottomNav` (the tab bar) below it. They share the unread count in
+  `nav-context.ts`; the tab bar's current tab is `activeTab` in `last-section.ts`.
 - First paint matters: `boot-script.ts` marks a saved session and `AppSkeleton` draws before React. If
   the shell's layout changes, change the skeleton with it, or the page jumps.
 - Screens draw last visit's copy at once (`boot-cache.ts`, IndexedDB through `offline-store.ts`), then
@@ -28,9 +28,30 @@ Start from `backlog-feature` (where files go, tokens, checklist). This covers ho
 - Dated actions (+1 episode, Log Watch, a session) go through the database functions that write history
   as well as progress. Never just raise `progress`.
 
+## Shared parts
+
+Use these before writing your own. CSS classes are in `globals.css`; utilities on the same element win.
+
+| Need | Use |
+| --- | --- |
+| Page title | `<PageHeader title eyebrow subtitle back={{label, href}} actions toolbar>` from `ui/PageHeader`: first child of the page's outermost element, no top padding above it. Phone: `actions` join the bell and avatar. `toolbar` is desktop only and makes the header stick. A page without it still gets the bell and avatar on a row above |
+| Phone or desktop in JS | `useIsDesktop()` from `ui/PageHeader` (1024 px) |
+| Button | `btn` (grey) + `btn-prominent` (one per screen), `btn-destructive`, `btn-large`; `btn-plain` for orange words; `btn-round` with an icon and `aria-label` |
+| Section title | `<SectionHeading trailing>` from `ui/List` |
+| Grouped rows | `<ListGroup heading trailing footnote>` with `<ListRow icon poster title detail trailing opens href onClick htmlFor>`; by hand, `list-group` and `list-row` (`--inset` is where its hairline starts) |
+| End of a row | `value-field` on a date or number input, `<PullDown>` for a select, `switch` on a checkbox |
+| Fields | `field` on an input, select or textarea; `<SearchField value onValueChange>` |
+| Choices | `<Segmented label options value onChange>`; `<SegmentedNav>` for links; `<WordFilter>` for words with counts |
+| Posters in a row | `shelf` with `[--shelf-w:8rem]` |
+| Feedback | `<ProgressBar value max mark done>`, `<EmptyState title action>`, `<Notice kind="error" action>` from `ui/Feedback` |
+| Sheet's top | `<SheetBar title onClose closeLabel trailing>` first inside `<Modal>`; `floating` over a poster (wrap the poster in `SheetDragArea`). `<Modal size="large">` is the title's 880 px panel |
+| Text | `type-large`, `type-hero`, `type-title`, `type-heading`, `type-stat`, `type-body`, `type-secondary`, `type-footnote`, `type-caption`; they step down on desktop |
+| Glass | `glass`, only on controls floating over content |
+
 ## Sheets, menus and gestures
 
-- Build on `Modal` (`sheet` for phones): it handles focus, Escape, scroll lock and swipe down. A header
+- Build on `Modal` (`sheet` for phones): it handles focus, Escape, scroll lock and swipe down, and the panel
+  scrolls inside itself. Inside it `bg-group` and `bg-surface` become the sheet's own group colour. A header
   that should drag the sheet goes in `SheetDragArea`.
 - Menus use `PopoverMenu`. Library rows use `SwipeRow`, always with the same action in a menu too.
 - `layoutId` for a poster must be unique on the page: the same title can sit on several shelves. See

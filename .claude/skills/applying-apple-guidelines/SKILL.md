@@ -125,7 +125,7 @@ menus, widgets and Live Activities. Sharing uses `navigator.share`, with a downl
 4. The tab bar and top bar over the lightest and darkest posters.
 5. Widths 320, 390, 430, 700, 834 and 1280, and a short landscape phone.
 6. Back, scroll position, filters and typed text survive leaving and returning.
-7. **Windows**: `-apple-system` doesn't exist there, so the next font in `--font-sans` is what people
+7. **Windows**: `-apple-system` doesn't exist there, so the next font in `--font` is what people
    see. Check it with that font forced, look for wrapping and clipped descenders, and check that
    always-visible scrollbars don't shift or cover anything.
 8. Screen reader order and names, by reading the markup if no device is to hand.

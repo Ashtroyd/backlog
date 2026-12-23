@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RATING_STEPS, ratingForKey } from "@/lib/quick-edit";
-import { StarIcon } from "./icons";
+import { StarIcon, StarOutlineIcon } from "./icons";
 
 function ratingLabel(v: number): string {
   return `${v} star${v === 1 ? "" : "s"}`;
@@ -57,7 +57,11 @@ export function StarRating({
 
   const stars = [1, 2, 3, 4, 5].map((n) => (
     <div key={n} className="relative shrink-0" style={{ width: size, height: size }}>
-      <StarIcon className="text-line-strong" style={{ width: size, height: size }} />
+      {onChange ? (
+        <StarOutlineIcon className="text-label-2" style={{ width: size, height: size }} />
+      ) : (
+        <StarIcon className="text-star-empty" style={{ width: size, height: size }} />
+      )}
       <div
         className="absolute inset-y-0 left-0 overflow-hidden transition-[width] duration-150"
         style={{ width: shown >= n ? "100%" : shown >= n - 0.5 ? "50%" : "0%" }}

@@ -5,6 +5,7 @@ import {
   AnimatePresence,
   motion,
   useDragControls,
+  useReducedMotion,
   type DragControls,
 } from "motion/react";
 
@@ -17,16 +18,17 @@ const SheetDragContext = createContext<DragControls | null>(null);
  * phone sheet it's a plain div.
  */
 export function SheetDragArea({
-  className,
   children,
+  ...rest
 }: {
   className?: string;
   children: React.ReactNode;
+  "data-floating"?: string;
 }) {
   const controls = useContext(SheetDragContext);
   return (
     <div
-      className={className}
+      {...rest}
       onPointerDown={controls ? (e) => controls.start(e) : undefined}
       style={controls ? { touchAction: "none" } : undefined}
     >
@@ -48,28 +50,49 @@ function useIsPhone() {
   return phone;
 }
 
+const WIDTHS = {
+  small: "max-w-sm",
+  regular: "max-w-xl",
+  wide: "max-w-2xl",
+  large: "max-w-[55rem]",
+};
+
+/** Marks a sheet's scroll area once it has moved, for <SheetBar>'s glass. */
+function markScrolled(e: React.UIEvent<HTMLElement>) {
+  if (e.target === e.currentTarget)
+    e.currentTarget.toggleAttribute("data-scrolled", e.currentTarget.scrollTop > 6);
+}
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Shared animated dialog: blurred backdrop, sprung panel, Esc / click-away to
+ * Shared animated dialog: dimmed page, neutral panel, Esc / click-away to
  * close. With `sheet`, phones get an iOS page sheet instead — it rises from
- * the bottom with a grabber and closes on a downward swipe.
+ * the bottom with a grabber and closes on a downward swipe. Start the content
+ * with <SheetBar>, which holds the close button.
+ *
+ * The panel scrolls inside itself. `size`: "small" for a question, "regular",
+ * "wide", or "large" (880 px, for a title's own sheet).
  */
 export function Modal({
   open,
   onClose,
   children,
   wide = false,
+  size = wide ? "wide" : "regular",
   sheet = false,
 }: {
   open: boolean;
   onClose: () => void;
   children: React.ReactNode;
+  /** Same as `size="wide"`. */
   wide?: boolean;
+  size?: keyof typeof WIDTHS;
   sheet?: boolean;
 }) {
   const isPhone = useIsPhone();
+  const still = useReducedMotion();
   const asSheet = sheet && isPhone;
   const dragControls = useDragControls();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -161,7 +184,7 @@ export function Modal({
         {open && (
           <div className="fixed inset-0 z-50">
             <motion.div
-              className="absolute inset-0 bg-black/40"
+              className="absolute inset-0 bg-scrim"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -182,21 +205,25 @@ export function Modal({
               onDragEnd={(_, info) => {
                 if (info.offset.y > 120 || info.velocity.y > 600) onClose();
               }}
-              className="absolute inset-x-0 bottom-0 flex h-[calc(100dvh-max(2.75rem,env(safe-area-inset-top)))] flex-col overflow-hidden rounded-t-[14px] bg-surface shadow-[0_-8px_40px_rgba(0,0,0,0.25)] focus:outline-none"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
+              className="on-sheet absolute inset-x-0 bottom-0 flex h-[calc(100dvh-max(2.75rem,env(safe-area-inset-top)))] flex-col overflow-hidden rounded-t-sheet bg-sheet focus:outline-none forced-colors:border"
+              // Slides up and back down; under reduced motion it fades.
+              initial={still ? { opacity: 0 } : { y: "100%" }}
+              animate={still ? { opacity: 1 } : { y: 0 }}
+              exit={still ? { opacity: 0 } : { y: "100%" }}
               transition={{ type: "spring", duration: 0.45, bounce: 0 }}
             >
               {/* Grabber: a bigger invisible strip makes it easy to catch. */}
               <div
                 onPointerDown={(e) => dragControls.start(e)}
                 style={{ touchAction: "none" }}
-                className="absolute inset-x-0 top-0 z-20 flex h-6 justify-center pt-1.5"
+                className="absolute inset-x-0 top-0 z-20 mx-auto flex h-6 w-40 justify-center pt-1.5"
               >
-                <span className="h-[5px] w-9 rounded-full bg-white/70 shadow-[0_0_0_0.5px_rgba(0,0,0,0.15)]" />
+                <span className="h-[5px] w-9 rounded-full bg-bar" />
               </div>
-              <div className="flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+              <div
+                onScroll={markScrolled}
+                className="flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
+              >
                 <SheetDragContext.Provider value={dragControls}>
                   {children}
                 </SheetDragContext.Provider>
@@ -213,7 +240,7 @@ export function Modal({
       {open && (
         <div className="fixed inset-0 z-50">
           <motion.div
-            className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-scrim"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -235,7 +262,7 @@ export function Modal({
             onClick={onClose}
             className="absolute inset-0 h-[100dvh] overflow-y-auto overscroll-contain"
           >
-            <div className="flex min-h-full items-start justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8 sm:pt-[10vh]">
+            <div className={`flex min-h-full justify-center px-6 py-10 ${size === "small" ? "items-center" : "items-start"}`}>
               <motion.div
                 ref={panelRef}
                 role="dialog"
@@ -243,13 +270,12 @@ export function Modal({
                 aria-labelledby={labelledBy}
                 tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
-                className={`w-full ${
-                  wide ? "max-w-2xl" : "max-w-xl"
-                } rounded-2xl border border-line bg-surface shadow-[0_24px_60px_rgba(38,37,33,0.18)] focus:outline-none`}
-                initial={{ opacity: 0, y: 16, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: 0.98 }}
-                transition={{ type: "spring", duration: 0.35, bounce: 0.15 }}
+                onScroll={markScrolled}
+                className={`on-sheet w-full ${WIDTHS[size]} max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-panel bg-sheet shadow-panel focus:outline-none forced-colors:border`}
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
               >
                 {children}
               </motion.div>

@@ -2,6 +2,7 @@
 
 import { useUnread } from "@/lib/nav-context";
 import { SegmentedNav } from "./SegmentedNav";
+import { PageHeader } from "./ui/PageHeader";
 
 /** Large "Friends" title plus the People · Messages · Shared switcher. */
 export function FriendsTabs({
@@ -11,11 +12,8 @@ export function FriendsTabs({
 }) {
   const unread = useUnread();
   return (
-    <header className="pt-10 sm:pt-12">
-      <h1 className="font-display text-4xl font-bold tracking-tight text-ink">
-        Friends
-      </h1>
-      <div className="mt-4">
+    <PageHeader title="Friends">
+      <div className="mt-3">
         <SegmentedNav
           id="friends"
           label="Friends sections"
@@ -31,6 +29,6 @@ export function FriendsTabs({
           ]}
         />
       </div>
-    </header>
+    </PageHeader>
   );
 }

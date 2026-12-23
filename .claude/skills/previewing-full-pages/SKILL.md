@@ -18,9 +18,10 @@ npx next start -p 3100                                 # in the background
 ```
 
 The exports matter most on a computer with a `.env.local`: that file holds the live keys, and anything not set
-here is read from it, during the build too. While editing, `npx next dev -p 3100` works in place of the build.
+here is read from it, during the build too. While editing, `npx next dev -p 3100` works in place of the build, but
+then open it as `localhost`: Next blocks its dev connection from `127.0.0.1` and the page never comes alive.
 
-Open http://127.0.0.1:3102 (not 3100: 3102 also answers for posters, episodes, trending and release dates).
+Open http://localhost:3102 (not 3100: 3102 also answers for posters, episodes, trending and release dates).
 Sign in as `reviewer@example.test` / `review-only`.
 
 ## 2. Look

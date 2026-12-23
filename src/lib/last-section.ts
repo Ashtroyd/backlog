@@ -36,12 +36,13 @@ export function useLibraryHref(): string {
   return `/${isClient ? readLastSection() : "games"}`;
 }
 
-/** Top-level destinations, shared by the tab bar, top bar and sidebar. */
+/** Top-level destinations, as the tab bar shows them. */
 export type TabKey = "upnext" | "library" | "friends";
 
 export function activeTab(pathname: string): TabKey | null {
-  if (pathname === "/") return "upnext";
   const first = pathname.split("/")[1] ?? "";
+  // Pages that Up Next leads to keep its tab lit.
+  if (["", "calendar", "diary", "recap", "year"].includes(first)) return "upnext";
   if (first === "library" || first in SECTIONS) return "library";
   if (first === "friends" || first === "messages" || first === "shared")
     return "friends";

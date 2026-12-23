@@ -8,7 +8,7 @@ import { CheckIcon, XIcon } from "./icons";
 type Item = ToastEvent & { id: number };
 
 /**
- * Bottom-centre toast stack; listens to the toast bus. On phones it sits
+ * Bottom-centre toast stack; listens to the toast bus. Below lg it sits
  * above the floating tab bar. A toast can carry one action (e.g. Undo).
  */
 export function Toaster() {
@@ -34,7 +34,7 @@ export function Toaster() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))]"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 lg:bottom-5"
     >
       <AnimatePresence>
         {items.map((t) => (
@@ -45,15 +45,15 @@ export function Toaster() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.97 }}
             transition={{ type: "spring", duration: 0.35, bounce: 0.15 }}
-            className="pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-full border border-line/70 bg-surface/90 py-2 pl-4 pr-2 text-sm text-ink shadow-[0_12px_32px_rgba(0,0,0,0.18)] backdrop-blur-xl"
+            className="pointer-events-auto flex min-h-12 max-w-sm items-center gap-2.5 rounded-[1.5rem] bg-[var(--glass-menu)] py-2 pl-4 pr-2 text-subhead text-ink shadow-[var(--glass-edge),var(--lift-float)] [backdrop-filter:var(--glass-blur)] forced-colors:border lg:text-sm"
           >
             {t.kind === "success" && (
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sage-soft text-sage">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-fill text-done">
                 <CheckIcon className="h-3 w-3" />
               </span>
             )}
             {t.kind === "error" && (
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-hover">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-danger-fill text-white">
                 <XIcon className="h-3 w-3" />
               </span>
             )}
@@ -65,7 +65,7 @@ export function Toaster() {
                   t.action!.onAction();
                   dismiss(t.id);
                 }}
-                className="min-h-9 shrink-0 rounded-full bg-ivory px-3.5 text-sm font-semibold text-accent transition-colors hover:bg-line"
+                className="relative min-h-8 shrink-0 rounded-full px-3 font-semibold text-accent transition-colors after:absolute after:-inset-1.5 hover:bg-fill active:bg-fill-strong"
               >
                 {t.action.label}
               </button>

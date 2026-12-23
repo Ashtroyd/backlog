@@ -27,15 +27,15 @@ vocabulary". Don't restate them; check against them.
 - Colours only from tokens (`text-muted`, `bg-surface`, `border-line`, …). No raw
   hex, `text-[#…]`, `bg-gray-*`, `text-black` (white only on `bg-accent-fill`,
   `bg-danger` or over cover art).
-- Filled buttons with white text use `bg-accent-fill hover:bg-accent-fill-hover`
-  — plain `bg-accent` + white text fails contrast in dark mode (3.5:1).
+- Filled buttons use `btn btn-prominent`, one per screen; never `bg-accent` with
+  white text (it fails contrast in dark mode).
 - `star` is for star icons only, never text. `sage`/`accent` text should be
   `font-medium` or larger.
 - Small text uses `text-caption2`/`text-footnote`/`text-subhead`, not
   `text-xs` or `text-[13px]`, in new code. `text-body` is a colour, not a size.
 - Spacing on the 4 px Tailwind scale; no arbitrary `p-[13px]` values.
-- Radii nest: a child's radius ≤ its parent's (sheet `rounded-2xl` →
-  card `rounded-xl` → input `rounded-lg`).
+- Radii nest: a child's radius ≤ its parent's (sheet → `rounded-group`
+  → `rounded-field` → `rounded-seg`).
 
 **Layout**
 - Works at 320, 390 and 1280 px: no sideways scroll, nothing clipped.
