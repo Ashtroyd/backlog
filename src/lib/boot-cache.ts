@@ -9,11 +9,21 @@
 
 const PREFIX = "backlog:cache:";
 
+/** Copies in a shape no longer used. Taken off the device on the next start. */
+const RETIRED = ["upnext"];
+let tidied = false;
+function dropRetired() {
+  if (tidied) return;
+  tidied = true;
+  for (const name of RETIRED) localStorage.removeItem(PREFIX + name);
+}
+
 type Entry<T> = { userId: string; value: T };
 
 export function readUserCache<T>(name: string, userId: string | null): T | null {
   if (!userId || typeof window === "undefined") return null;
   try {
+    dropRetired();
     const raw = localStorage.getItem(PREFIX + name);
     if (!raw) return null;
     const entry = JSON.parse(raw) as Entry<T>;
@@ -47,6 +57,7 @@ export function clearUserCaches() {
 export function peekUserCache<T>(name: string): { userId: string; value: T } | null {
   if (typeof window === "undefined") return null;
   try {
+    dropRetired();
     const raw = localStorage.getItem(PREFIX + name);
     return raw ? (JSON.parse(raw) as { userId: string; value: T }) : null;
   } catch {
