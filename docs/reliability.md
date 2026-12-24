@@ -44,5 +44,5 @@ added. Leaked-password protection remains a dashboard/plan-dependent setting.
 
 Verification: `npm run lint`, `npm run build`,
 `node --experimental-strip-types --test tests/*.unit.mjs`, and `E2E_PRODUCTION=1 npx playwright test`
-against a running production build on port 3100. Account-backed tests only use
-the existing reusable E2E accounts.
+against a running production build on port 3100. Account-backed tests only run
+against a local Supabase, never the live project.

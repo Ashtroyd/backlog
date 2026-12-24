@@ -2,14 +2,13 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, type Browser, type Page } from "@playwright/test";
 
 /**
- * Two reusable end-to-end accounts on the real Supabase project, instead of
- * signing up a throwaway user every run. They're "+" aliases of the owner's
- * address, so any mail Supabase sends is deliverable and nothing bounces.
- *
- * The password lives only in the environment: E2E_PASSWORD (a GitHub
- * Actions secret in CI; `.env.test.local` locally). Without it the
- * account-backed tests skip. The first run with it creates both accounts;
+ * Two made-up end-to-end accounts in a temporary local Supabase
+ * (`npx supabase start`; CI starts its own). The first run creates both;
  * every run after reuses them, wiping their data first.
+ *
+ * These tests delete and rewrite data, so they only run when
+ * NEXT_PUBLIC_SUPABASE_URL is on this machine. Against anything else,
+ * including the live project, they skip, and the helpers refuse to run.
  */
 export type Account = {
   key: "a" | "b";
@@ -21,26 +20,35 @@ export type Account = {
 export const ACCOUNTS: Record<"a" | "b", Account> = {
   a: {
     key: "a",
-    email: process.env.E2E_EMAIL_A ?? "johnlukebrooks80+backlog-e2e-a@gmail.com",
+    email: "e2e-alpha@example.com",
     handle: "e2e_alpha",
     name: "E2E Alpha",
   },
   b: {
     key: "b",
-    email: process.env.E2E_EMAIL_B ?? "johnlukebrooks80+backlog-e2e-b@gmail.com",
+    email: "e2e-bravo@example.com",
     handle: "e2e_bravo",
     name: "E2E Bravo",
   },
 };
 
-const PASSWORD = process.env.E2E_PASSWORD ?? "";
-export const SKIP_REASON = "Set E2E_PASSWORD to run the account-backed tests.";
-export const hasAccounts = PASSWORD.length > 0;
+/** Not a secret: it only opens made-up accounts in a throwaway database. */
+export const PASSWORD = "local-e2e-password";
+
+function isLocal(url: string | undefined): boolean {
+  if (!url || !URL.canParse(url)) return false;
+  return ["127.0.0.1", "localhost"].includes(new URL(url).hostname);
+}
+
+export const hasAccounts = isLocal(process.env.NEXT_PUBLIC_SUPABASE_URL);
+export const SKIP_REASON =
+  "Account-backed tests only run against a local Supabase (npx supabase start).";
 
 function client() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL / _ANON_KEY aren't set.");
+  if (!isLocal(url)) throw new Error(SKIP_REASON);
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
@@ -68,13 +76,13 @@ export async function resetAccount(account: Account): Promise<string> {
     if (signUp.error) {
       throw new Error(
         `Couldn't sign in or create ${account.email}: ${signUp.error.message}. ` +
-          "If the account already exists, E2E_PASSWORD doesn't match it.",
+          "If the account already exists with another password, run `npx supabase db reset`.",
       );
     }
     if (!signUp.data.session) {
       throw new Error(
-        `${account.email} was created but needs email confirmation — click the ` +
-          "link Supabase sent to that inbox once, then rerun.",
+        `${account.email} was created but needs email confirmation, which the ` +
+          "local Supabase has off by default. Check supabase/config.toml.",
       );
     }
     user = signUp.data.user;

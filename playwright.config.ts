@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
 
-// The account helpers talk to Supabase directly, so they need the same
-// public URL/key the app uses, plus E2E_PASSWORD for the reusable accounts
-// (kept out of git in .env.test.local). CI provides both as env vars.
+// The account helpers talk to Supabase directly, so they need the same URL
+// and key the app uses. They only run against a local Supabase: put its
+// values in .env.test.local (CI sets them as env vars).
 for (const file of [".env.test.local", ".env.local"]) {
   if (existsSync(file)) process.loadEnvFile(file);
 }
@@ -28,6 +28,7 @@ export default defineConfig({
       : "npm run dev -- --port 3100",
     url: "http://localhost:3100",
     timeout: 180_000,
-    reuseExistingServer: !process.env.CI,
+    // Never reuse a server: one already running could be using live keys.
+    reuseExistingServer: false,
   },
 });

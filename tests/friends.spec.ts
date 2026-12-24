@@ -9,7 +9,7 @@ import {
 } from "./support/accounts";
 
 /**
- * Social flow against the real Supabase project: the two reusable E2E
+ * Social flow against a local Supabase: the two reusable E2E
  * accounts (reset first, so they start as strangers) become friends and see
  * each other's library.
  */

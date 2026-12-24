@@ -140,8 +140,7 @@ summarising them.
   database**, each time and whatever the size. An OK for one doesn't cover the next.
 - Merging to `main` updates the live site, and a merged file in `supabase/migrations/` may be applied
   to the live database by `migrations.yml`.
-- **Opening a pull request runs CI against the live Supabase project**, and its account-backed tests
-  write to two test accounts there when the `E2E_PASSWORD` secret is set. Say so when you ask.
+- CI tests run on a temporary Supabase built from `supabase/migrations/`, not the live project.
 - The repository is public. Never commit names, emails, real libraries or keys, and don't describe an
   unfixed security hole in a commit, pull request or comment.
 - Tell the owner the result briefly, with screenshots for anything visual, and what you couldn't test.

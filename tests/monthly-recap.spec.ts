@@ -7,7 +7,7 @@ const base={user_id:user.id,cover_url:null,release_year:2025,genres:[],meta:{},s
 const rows=[{...base,id:"a",external_id:"1",title:"Arrival",media_type:"movie"},{...base,id:"b",external_id:"2",title:"Secret favourite, with a name long enough to test the narrow layout",media_type:"game",is_private:true,is_favorite:true,rating:5},{...base,id:"c",external_id:"3",title:"Unknown finish date",media_type:"anime",completed_at:null},{...base,id:"d",external_id:"4",title:"Hades",media_type:"game",status:"in_progress",completed_at:null}];
 async function openRecap(page:Page,fail=false){
  await page.addInitScript(()=>localStorage.setItem("backlog:tourSeen","1"));
- await page.route("https://*.supabase.co/**",async route=>{
+ await page.route(/\/(auth|rest|storage|realtime)\/v1\//,async route=>{
    const url=new URL(route.request().url());let body:unknown=[];
    if(url.pathname.includes("/auth/v1/token")){
      const enc=(v:unknown)=>Buffer.from(JSON.stringify(v)).toString("base64url");

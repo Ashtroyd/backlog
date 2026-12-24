@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "@playwright/test";
-import { ACCOUNTS, SKIP_REASON, hasAccounts, logIn, resetAccount } from "./support/accounts";
+import { ACCOUNTS, PASSWORD, SKIP_REASON, hasAccounts, logIn, resetAccount } from "./support/accounts";
 
 test("saved-library search and Continue episode availability work offline", async ({ page, context }) => {
   test.skip(!hasAccounts, SKIP_REASON);
@@ -8,7 +8,7 @@ test("saved-library search and Continue episode availability work offline", asyn
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const login = await db.auth.signInWithPassword({ email: ACCOUNTS.a.email, password: process.env.E2E_PASSWORD! });
+  const login = await db.auth.signInWithPassword({ email: ACCOUNTS.a.email, password: PASSWORD });
   expect(login.error).toBeNull();
   const { data: item, error } = await db.from("items").insert({
     user_id: userId, media_type: "series", external_id: "1", title: "Offline episode fixture",

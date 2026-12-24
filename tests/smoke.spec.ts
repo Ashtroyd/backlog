@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { ACCOUNTS, SKIP_REASON, addFirstAnime, hasAccounts, logIn, resetAccount } from "./support/accounts";
 
 /**
- * End-to-end smoke against the real Supabase project, using the reusable
+ * End-to-end smoke against a local Supabase, using the reusable
  * E2E account (see tests/support/accounts.ts) — nothing is signed up per run.
  */
 

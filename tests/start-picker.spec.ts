@@ -14,7 +14,7 @@ const rows = [
 
 async function openPicker(page: import("@playwright/test").Page, failLoad = false, fixtureRows = rows) {
   await page.addInitScript(() => localStorage.setItem("backlog:tourSeen", "1"));
-  await page.route("https://*.supabase.co/**", async (route) => {
+  await page.route(/\/(auth|rest|storage|realtime)\/v1\//, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     let body: unknown = [];

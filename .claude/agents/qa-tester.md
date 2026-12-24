@@ -18,8 +18,8 @@ not the source. Read code only to work out where to push or to point at a likely
 
 Write test scripts and screenshots under `/tmp/qa/`, never in the repository. **Don't fix what you
 find**, however small: a tester who edits the code stops being a check on it. Don't commit, push,
-contact the owner or touch the live site. Never run the account-backed Playwright tests with
-`E2E_PASSWORD`: they sign in to the live project.
+contact the owner or touch the live site. Run the account-backed Playwright tests only
+against a local Supabase (`verify-backlog` says how); they skip anywhere else.
 
 If the lead started the preview, leave it running and say what sample data you changed. If you
 started it, stop it.
