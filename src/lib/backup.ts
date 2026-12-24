@@ -5,6 +5,8 @@ import type { WatchEpisode } from "./watch-history";
  * JSON backup format. Pure helpers only (no Supabase), so they can be unit
  * tested. Version 1 was a bare array of items; version 2 wraps items and
  * the dated episode watch history together. Both are accepted on import.
+ * Each item carries its private note in `notes`, as version 1 files did,
+ * although the database keeps notes in `item_notes`, not on the item.
  *
  * Restore deletes the library before inserting, so every row is rebuilt
  * here from an allow-list of the table's columns, with every key present
@@ -30,7 +32,7 @@ export type BackupWatchSession = {
   created_at: string;
 };
 
-export type BackupItem = Omit<BacklogItem, "user_id">;
+export type BackupItem = Omit<BacklogItem, "user_id" | "notes_loaded">;
 
 export type BackupFile = {
   format: typeof BACKUP_FORMAT;
@@ -47,9 +49,14 @@ export type ParsedBackup = {
   watchSessions: BackupWatchSession[] | null;
 };
 
-export type ItemInsert = BackupItem & { user_id: string };
+/** `notes` is always null: notes are written to `item_notes` instead. */
+export type ItemInsert = BackupItem & { user_id: string; notes: null };
 export type WatchSessionInsert = BackupWatchSession & { user_id: string };
-export type RestorePlan = { items: ItemInsert[]; sessions: WatchSessionInsert[] };
+/** A row of `item_notes`; `notes` is trimmed and never blank. */
+export type NoteInsert = { item_id: string; user_id: string; notes: string };
+export type RestorePlan = { items: ItemInsert[]; sessions: WatchSessionInsert[]; notes: NoteInsert[] };
+/** What the account holds now, read before anything is deleted. */
+export type CurrentLibrary = { sessions: unknown[]; notes: ReadonlyMap<string, string> };
 
 const WATCHABLE = new Set(["series", "anime"]);
 
@@ -58,16 +65,29 @@ function stripUser<T extends object>(row: T): Omit<T, "user_id"> {
   return rest;
 }
 
+/** The same rule as `cleanNote` in item-notes: trimmed text, or null when blank. */
+export function noteText(text: unknown): string | null {
+  return typeof text === "string" && text.trim() ? text.trim() : null;
+}
+
+/**
+ * The backup file. `notes` is every note the user has, by item id: the
+ * caller must have loaded them all, so a file never silently lacks them.
+ */
 export function buildBackup(
   items: object[],
   watchSessions: object[],
+  notes: ReadonlyMap<string, string>,
   now: Date = new Date(),
 ): BackupFile {
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exported_at: now.toISOString(),
-    items: items.map(stripUser) as BackupItem[],
+    items: items.map((row) => {
+      const { notes_loaded: _loaded, ...item } = stripUser(row) as BackupItem & { notes_loaded?: unknown };
+      return { ...item, notes: noteText(notes.get(item.id)) };
+    }),
     watch_sessions: watchSessions.map(stripUser) as BackupWatchSession[],
   };
 }
@@ -178,7 +198,7 @@ const def = (check: Check, fallback: (now: string) => unknown): Column => ({ che
 const nullable = (c: Column) => !c.required && c.fallback?.("") === null;
 
 /** public.items (0001 plus every later ALTER), minus id and user_id. */
-const ITEM_COLUMNS: Record<Exclude<keyof BacklogItem, "id" | "user_id">, Column> = {
+const ITEM_COLUMNS: Record<Exclude<keyof BackupItem, "id">, Column> = {
   media_type: req(one(MEDIA_TYPES)),
   external_id: req(text),
   title: req(text),
@@ -365,29 +385,58 @@ export function watchSessionsToRestore(
 }
 
 /**
+ * The note each restored title should have, keyed by the file's item id:
+ * the file's own note, or else the current note for that id (a file from
+ * an older version may have none). Blank notes are dropped.
+ */
+export function notesToRestore(
+  items: Pick<BackupItem, "id" | "notes">[],
+  current: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const { id, notes } of items) {
+    const text = noteText(notes) ?? noteText(current.get(id));
+    if (text) out.set(id, text);
+  }
+  return out;
+}
+
+/** `item_notes` rows that put a snapshot back under its own item ids (for rollback). */
+export function noteRows(notes: ReadonlyMap<string, string>, userId: string): NoteInsert[] {
+  return [...notes].flatMap(([item_id, text]) => {
+    const clean = noteText(text);
+    return clean ? [{ item_id, user_id: userId, notes: clean }] : [];
+  });
+}
+
+/**
  * Everything to insert after the library is cleared. Every item and session
  * gets a fresh id, so a file from another account, or with ids still in use
- * anywhere, can't collide; sessions follow their item to its new id. Current
- * sessions (raw rows from the database) are matched to the file's item ids.
+ * anywhere, can't collide; sessions and notes follow their item to its new
+ * id. Current sessions (raw rows from the database) and notes are matched
+ * to the file's item ids. Items go in with `notes` null; their notes go to
+ * `item_notes` after them.
  */
 export function planRestore(
   parsed: ParsedBackup,
-  currentSessions: unknown[],
+  current: CurrentLibrary,
   userId: string,
   newId: () => string = () => crypto.randomUUID(),
   now: Date = new Date(),
 ): RestorePlan {
   const stamp = now.toISOString();
-  const current = cleanSessions(currentSessions.map((s) => stripUser(s as object)), stamp);
-  const sessions = watchSessionsToRestore(parsed.items, parsed.watchSessions, current);
+  const currentSessions = cleanSessions(current.sessions.map((s) => stripUser(s as object)), stamp);
+  const sessions = watchSessionsToRestore(parsed.items, parsed.watchSessions, currentSessions);
   const idFor = new Map(parsed.items.map((i) => [i.id, newId()]));
+  const notes = notesToRestore(parsed.items, current.notes);
   return {
-    items: parsed.items.map((i) => ({ ...i, id: idFor.get(i.id)!, user_id: userId })),
+    items: parsed.items.map((i) => ({ ...i, id: idFor.get(i.id)!, user_id: userId, notes: null })),
     sessions: sessions.map((s) => ({
       ...s,
       id: newId(),
       item_id: idFor.get(s.item_id)!,
       user_id: userId,
     })),
+    notes: [...notes].map(([fileId, text]) => ({ item_id: idFor.get(fileId)!, user_id: userId, notes: text })),
   };
 }

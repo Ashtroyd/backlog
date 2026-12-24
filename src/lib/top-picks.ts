@@ -1,6 +1,7 @@
 "use client";
 
 import { supabase } from "./supabase";
+import { withoutNotes } from "./item-notes";
 import type { BacklogItem } from "./types";
 
 /**
@@ -41,7 +42,10 @@ export async function fetchTopPicks(
     .order("position", { ascending: true });
   if (error) throw error;
   const rows = (data as unknown as { id: string; position: number; item: BacklogItem | null }[]) ?? [];
-  return rows.filter((r): r is TopPick => r.item != null);
+  // DetailModal loads the note itself when one of these is opened.
+  return rows
+    .filter((r): r is TopPick => r.item != null)
+    .map((r) => ({ ...r, item: withoutNotes([r.item])[0] }));
 }
 
 /** Batched version of fetchTopPicks for a group of friends at once (e.g. the homescreen). */
@@ -67,7 +71,7 @@ export async function fetchTopPicksForUsers(
   for (const r of rows) {
     if (!r.item) continue;
     const list = map.get(r.user_id) ?? [];
-    list.push({ id: r.id, position: r.position, item: r.item });
+    list.push({ id: r.id, position: r.position, item: withoutNotes([r.item])[0] });
     map.set(r.user_id, list);
   }
   return map;

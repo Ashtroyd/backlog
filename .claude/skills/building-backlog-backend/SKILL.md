@@ -18,7 +18,7 @@ agrees. If you need a fact from the live database, give the lead the exact read-
 The browser talks to Supabase directly with the public key, so **a check only in TypeScript isn't
 security**. Row level security is the whole wall.
 
-- Private to the owner: diary, episode sessions and ratings, goals, Steam links and playtime, push
+- Private to the owner: private notes (`item_notes`; `items.notes` is always null), diary, episode sessions and ratings, goals, Steam links and playtime, push
   subscriptions. Policies use `(select auth.uid()) = user_id`.
 - Friends may see: `items` that aren't `is_private`, through `private.are_friends`. Policies work on
   rows, not columns, so **new owner-only facts about a title go in their own table**, not in a new column

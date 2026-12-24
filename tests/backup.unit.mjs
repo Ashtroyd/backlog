@@ -10,7 +10,11 @@ import {
   cleanItems,
   isIsoDate,
   isTimestamp,
+  noteText,
+  notesToRestore,
+  noteRows,
 } from "../src/lib/backup.ts";
+import { cleanNote } from "../src/lib/item-notes.ts";
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const S1 = uuid(1);
@@ -49,20 +53,22 @@ const ITEM_KEYS = [
 ].sort();
 let n = 1000;
 const seqId = () => uuid(++n);
+const NONE = new Map();
+const now = (sessions = [], notes = NONE) => ({ sessions, notes });
 
 test("export includes items and dated watch history without user ids", () => {
-  const backup = buildBackup([series, game], [session(W1, S1, T)], new Date("2026-12-07T00:00:00Z"));
+  const backup = buildBackup([series, game], [session(W1, S1, T)], NONE, new Date("2026-12-07T00:00:00Z"));
   assert.equal(backup.format, "backlog-backup");
   assert.equal(backup.version, 2);
   assert.equal(backup.exported_at, "2026-12-07T00:00:00.000Z");
-  assert.deepEqual(backup.items, [strip(series), strip(game)]);
+  assert.deepEqual(backup.items, [{ ...strip(series), notes: null }, { ...strip(game), notes: null }]);
   assert.equal(backup.watch_sessions.length, 1);
   assert.equal(backup.watch_sessions[0].watched_on, "2026-11-01");
   assert.ok(!("user_id" in backup.watch_sessions[0]));
 });
 
 test("a v2 backup round-trips through parse, with every column filled", () => {
-  const backup = buildBackup([series], [session(W1, S1, T)]);
+  const backup = buildBackup([series], [session(W1, S1, T)], NONE);
   const parsed = parseBackup(JSON.stringify(backup), NOW);
   assert.equal(parsed.items.length, 1);
   assert.deepEqual(Object.keys(parsed.items[0]).sort(), ITEM_KEYS);
@@ -228,7 +234,7 @@ test("restore keeps current history for returning titles and merges the backup's
 test("restoring an old backup keeps the current history instead of deleting it", () => {
   const parsed = parseBackup(JSON.stringify([strip(series)]), NOW);
   const current = [session(W1, S1, "2026-11-02T00:00:00Z")];
-  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  const plan = planRestore(parsed, now(current), "me", seqId, NOW);
   assert.equal(plan.sessions.length, 1);
   assert.equal(plan.sessions[0].watched_on, "2026-11-01");
   assert.equal(plan.sessions[0].item_id, plan.items[0].id, "kept session follows its title's new id");
@@ -240,7 +246,7 @@ test("planRestore gives every row a fresh id and sessions follow their item", ()
     [strip(series), { ...strip(series), id: A, external_id: "tv:2", title: "Show 2" }, strip(game)],
     [strip(session(W0, S1, T)), strip(session(W1, A, T)), strip(session(WG, G1, T))],
   ), NOW);
-  const plan = planRestore(parsed, [], "me", seqId, NOW);
+  const plan = planRestore(parsed, now(), "me", seqId, NOW);
   const oldIds = new Set([S1, A, G1, W0, W1, WG]);
   const allIds = [...plan.items, ...plan.sessions].map((r) => r.id);
   assert.equal(new Set(allIds).size, allIds.length, "ids unique");
@@ -254,7 +260,7 @@ test("planRestore gives every row a fresh id and sessions follow their item", ()
 test("a file from another account gets fresh ids and the current user", () => {
   const theirs = { ...series, user_id: uuid(500) };
   const parsed = parseBackup(v2([theirs], [{ ...session(W1, S1, T), user_id: uuid(500) }]), NOW);
-  const plan = planRestore(parsed, [], uuid(600), seqId, NOW);
+  const plan = planRestore(parsed, now(), uuid(600), seqId, NOW);
   assert.notEqual(plan.items[0].id, S1);
   assert.equal(plan.items[0].user_id, uuid(600));
   assert.equal(plan.sessions[0].user_id, uuid(600));
@@ -262,7 +268,89 @@ test("a file from another account gets fresh ids and the current user", () => {
 });
 
 test("planRestore uses crypto.randomUUID by default", () => {
-  const plan = planRestore(parseBackup(v2([strip(series)]), NOW), [], "me");
+  const plan = planRestore(parseBackup(v2([strip(series)]), NOW), now(), "me");
   assert.match(plan.items[0].id, /^[0-9a-f-]{36}$/);
   assert.notEqual(plan.items[0].id, S1);
+});
+
+/* ---------- private notes ---------- */
+
+test("export puts each title's note on its item, from item_notes, never items.notes", () => {
+  const notes = new Map([[S1, "Ask about the tower."]]);
+  const backup = buildBackup(
+    [{ ...series, notes: null, notes_loaded: true }, { ...game, notes: "stale column text" }],
+    [], notes, NOW,
+  );
+  assert.equal(backup.items[0].notes, "Ask about the tower.");
+  assert.equal(backup.items[1].notes, null, "only item_notes counts; the items column is always empty");
+  assert.ok(backup.items.every((i) => !("notes_loaded" in i) && !("user_id" in i)));
+});
+
+test("restore writes the file's notes to item_notes under the fresh ids, items.notes null", () => {
+  const parsed = parseBackup(v2(
+    [{ ...strip(series), notes: "  Watch with Sam.  " }, { ...strip(game), notes: "Bring a torch." }],
+  ), NOW);
+  const plan = planRestore(parsed, now([], new Map([[S1, "Older text."]])), "me", seqId, NOW);
+  assert.ok(plan.items.every((i) => i.notes === null), "items.notes is always sent as null");
+  const byTitle = Object.fromEntries(plan.items.map((i) => [i.title, i.id]));
+  assert.deepEqual(plan.notes, [
+    { item_id: byTitle.Show, user_id: "me", notes: "Watch with Sam." },
+    { item_id: byTitle.Game, user_id: "me", notes: "Bring a torch." },
+  ], "file wins, trimmed, remapped to the new ids");
+  assert.ok(plan.notes.every((r) => r.item_id !== S1 && r.item_id !== G1));
+});
+
+test("a title the file has no note for keeps its current note", () => {
+  const parsed = parseBackup(v2([strip(series), { ...strip(game), notes: null }]), NOW);
+  const current = new Map([[S1, "Kept."], [G1, "Also kept."], [GONE, "Not in the file."]]);
+  const plan = planRestore(parsed, now([], current), "me", seqId, NOW);
+  const byTitle = Object.fromEntries(plan.items.map((i) => [i.title, i.id]));
+  assert.deepEqual(
+    plan.notes.map((r) => [r.item_id, r.notes]),
+    [[byTitle.Show, "Kept."], [byTitle.Game, "Also kept."]],
+    "a note for a title not in the file is not restored",
+  );
+});
+
+test("blank notes are dropped, from the file and from current", () => {
+  const parsed = parseBackup(v2([
+    { ...strip(series), notes: "   \n\t " },
+    { ...strip(game), notes: "" },
+    { ...strip(series), id: A, external_id: "tv:2", notes: "  " },
+  ]), NOW);
+  const plan = planRestore(parsed, now([], new Map([[S1, "Current."], [A, "  "]])), "me", seqId, NOW);
+  const byId = new Map(plan.items.map((i) => [i.external_id, i.id]));
+  assert.deepEqual(plan.notes, [{ item_id: byId.get("tv:1"), user_id: "me", notes: "Current." }],
+    "a blank note in the file falls back to the current one; blank everywhere means no row");
+  assert.ok(plan.notes.every((r) => /\S/.test(r.notes)), "item_notes refuses blank notes");
+});
+
+test("an old array backup with notes restores them", () => {
+  const parsed = parseBackup(JSON.stringify([{ ...strip(series), notes: "From v1." }, strip(game)]), NOW);
+  assert.equal(parsed.watchSessions, null);
+  const plan = planRestore(parsed, now(), "me", seqId, NOW);
+  assert.equal(plan.notes.length, 1);
+  assert.equal(plan.notes[0].notes, "From v1.");
+  assert.equal(plan.notes[0].item_id, plan.items.find((i) => i.title === "Show").id);
+});
+
+test("notes round-trip through export and restore", () => {
+  const backup = buildBackup([series, game], [], new Map([[G1, "Round trip."]]), NOW);
+  const plan = planRestore(parseBackup(JSON.stringify(backup), NOW), now(), "me", seqId, NOW);
+  assert.deepEqual(plan.notes.map((r) => r.notes), ["Round trip."]);
+  assert.equal(plan.notes[0].item_id, plan.items.find((i) => i.title === "Game").id);
+});
+
+test("a note Postgres would refuse drops its title rather than failing the batch", () => {
+  const parsed = parseBackup(v2([{ ...strip(series), notes: "a\u0000b" }, strip(game)]), NOW);
+  assert.deepEqual(parsed.items.map((i) => i.title), ["Game"]);
+});
+
+test("rollback note rows keep the snapshot's own item ids and skip blanks", () => {
+  assert.deepEqual(noteRows(new Map([[S1, "One."], [G1, " "]]), "me"), [{ item_id: S1, user_id: "me", notes: "One." }]);
+  assert.deepEqual(notesToRestore([], new Map([[S1, "x"]])), new Map());
+});
+
+test("the note rule matches item-notes' cleanNote", () => {
+  for (const v of ["x", "  x  ", "", "   ", "\n", null, undefined, "a\nb"]) assert.equal(noteText(v), cleanNote(v), JSON.stringify(v));
 });

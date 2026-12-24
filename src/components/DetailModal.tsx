@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   STATUS_ORDER,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/sections";
 import { useAuth, type UpdatePatch } from "@/lib/backlog-store";
 import { fetchAlsoHave, type AlsoHave } from "@/lib/social";
+import { loadMyNote } from "@/lib/item-notes-data";
 import { hasShareableTake, itemChips } from "@/lib/chips";
 import { todayISODate } from "@/lib/format";
 import { nextWatchEpisodes } from "@/lib/watch-history";
@@ -62,12 +63,23 @@ const stepperCls =
 function TextGroup({
   heading,
   footnote,
+  unavailable = false,
   ...textarea
-}: { heading: React.ReactNode; footnote?: React.ReactNode } & React.ComponentProps<"textarea">) {
+}: {
+  heading: React.ReactNode;
+  footnote?: React.ReactNode;
+  /** Dims the box; for one that can't be edited, with a footnote saying why. */
+  unavailable?: boolean;
+} & Omit<React.ComponentProps<"textarea">, "className">) {
+  const footnoteId = useId();
   return (
-    <ListGroup heading={heading} footnote={footnote}>
+    <ListGroup heading={heading} footnote={footnote && <span id={footnoteId}>{footnote}</span>}>
       <div className="form-text">
-        <textarea {...textarea} className="form-area" />
+        <textarea
+          aria-describedby={footnote ? footnoteId : undefined}
+          {...textarea}
+          className={`form-area ${unavailable ? "cursor-default bg-[var(--fill-soft)] text-muted" : ""}`}
+        />
       </div>
     </ListGroup>
   );
@@ -163,6 +175,8 @@ export function DetailModal({
   // Which title the Log sheet is open for; tied to the id so it can't
   // reappear over a different title or after the sheet closes.
   const [logFor, setLogFor] = useState<string | null>(null);
+  // The title whose note couldn't be loaded; its box stays locked.
+  const [notesFailedFor, setNotesFailedFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [discardRequested, setDiscardRequested] = useState(false);
@@ -185,6 +199,7 @@ export function DetailModal({
       setSaving(false);
       setSaveError(null);
       setDiscardRequested(false);
+      setNotesFailedFor(null);
       setSnapshot(item);
       setStatus(item.status);
       setRating(item.rating);
@@ -200,6 +215,28 @@ export function DetailModal({
       setCurrentThoughts(item.current_thoughts ?? "");
     }
   }, [item]);
+
+  // A title can arrive without its real note (a shelf that doesn't load them,
+  // an old copy on this device, a failed load). Fetch it before the box can be
+  // edited, so an empty box always means there is no note.
+  const notesPendingFor = item && snapshot?.id === item.id && !snapshot.notes_loaded ? item.id : null;
+  // Only once loading has failed: while it loads, the box looks as usual.
+  const notesUnavailable = !!notesPendingFor && notesFailedFor === notesPendingFor;
+  useEffect(() => {
+    if (!notesPendingFor) return;
+    let alive = true;
+    loadMyNote(notesPendingFor)
+      .then((saved) => {
+        if (!alive) return;
+        setNotesFailedFor(null);
+        setNotes(saved ?? "");
+        setSnapshot((prev) => (prev?.id === notesPendingFor ? { ...prev, notes: saved, notes_loaded: true } : prev));
+      })
+      .catch(() => alive && setNotesFailedFor(notesPendingFor));
+    return () => {
+      alive = false;
+    };
+  }, [notesPendingFor]);
 
   /**
    * One-tap changes (status, +1 episode, rating, favourite, pin…) save
@@ -416,6 +453,8 @@ export function DetailModal({
       const patch = Object.fromEntries(
         Object.entries(draft).filter(([key, value]) => {
           if (value === undefined) return false;
+          if (key === "notes")
+            return !!original?.notes_loaded && notes !== (original.notes ?? "");
           const before = original?.[key as keyof BacklogItem];
           return typeof value === "string"
             ? value.trim() !== (before ?? "")
@@ -721,8 +760,15 @@ export function DetailModal({
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         rows={3}
-        placeholder="Only you can see this."
+        placeholder={notesUnavailable ? "Not available right now" : "Only you can see this."}
         aria-label="Private notes"
+        readOnly={!snapshot?.notes_loaded}
+        unavailable={notesUnavailable}
+        footnote={
+          notesUnavailable
+            ? "Couldn't load your notes, so they can't be edited right now. Close this and open it again."
+            : undefined
+        }
       />
 
       {alsoHave.length > 0 && (

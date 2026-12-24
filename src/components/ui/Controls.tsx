@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { motion } from "motion/react";
 import { ChevronUpDownIcon, SearchIcon, XIcon } from "../icons";
 
@@ -8,6 +8,10 @@ import { ChevronUpDownIcon, SearchIcon, XIcon } from "../icons";
  * Segmented control for 2–5 choices, text only. `role="radio"` (default) is
  * for a setting; `role="pressed"` keeps plain toggle buttons where tests or
  * people already know them as buttons. For links between pages: SegmentedNav.
+ *
+ * As radios it is one tab stop, and the arrow keys (or Home and End) choose as
+ * they move, so `onChange` runs on every step. Use "pressed" if a choice opens
+ * a page or is slow. Pressed buttons are a tab stop each, chosen with Space.
  */
 export function Segmented<T extends string>({
   label,
@@ -18,22 +22,78 @@ export function Segmented<T extends string>({
   className = "",
 }: {
   label: string;
-  options: readonly { value: T; label: string; count?: number }[];
+  options: readonly { value: T; label: string; count?: number; disabled?: boolean }[];
   value: T;
   onChange: (v: T) => void;
   role?: "radio" | "pressed";
   className?: string;
 }) {
   const id = useId();
+  const isRadio = role === "radio";
+  // The option an arrow key moved to. A host that disables the control while
+  // it saves can drop focus; this puts it back afterwards, on the option that
+  // is chosen by then: the old one again if the save failed.
+  const pendingFocus = useRef<HTMLButtonElement | null>(null);
+  const wasDisabled = useRef(false);
+  useEffect(() => {
+    const el = pendingFocus.current;
+    if (!el) return;
+    if (el.matches(":disabled")) {
+      wasDisabled.current = true;
+      return;
+    }
+    const active = document.activeElement;
+    // Never pull focus back from elsewhere.
+    if (wasDisabled.current && (!active || active === document.body || active === el)) {
+      const chosen = el.parentElement?.querySelector<HTMLButtonElement>('[aria-checked="true"]:not(:disabled)');
+      (chosen ?? el).focus();
+    }
+    pendingFocus.current = null;
+    wasDisabled.current = false;
+  });
+
+  const enabled = options.filter((o) => !o.disabled);
+  const tabStop = (enabled.find((o) => o.value === value) ?? enabled[0])?.value;
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    // Alt+Left and friends belong to the browser.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const radios = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    const usable = radios.filter((el) => !el.matches(":disabled"));
+    const at = usable.indexOf(e.target as HTMLButtonElement);
+    if (at < 0) return;
+    let to: number;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") to = (at + 1) % usable.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = (at - 1 + usable.length) % usable.length;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = usable.length - 1;
+    else return;
+    // Stops the page scrolling, and page shortcuts skip a handled key.
+    e.preventDefault();
+    const el = usable[to];
+    const next = options[radios.indexOf(el)].value;
+    pendingFocus.current = el;
+    el.focus();
+    if (next !== value) onChange(next);
+  }
+
   return (
-    <div role={role === "radio" ? "radiogroup" : "group"} aria-label={label} className={`seg ${className}`}>
+    <div
+      role={isRadio ? "radiogroup" : "group"}
+      aria-label={label}
+      onKeyDown={isRadio ? onKeyDown : undefined}
+      className={`seg ${className}`}
+    >
       {options.map((o) => {
         const on = o.value === value;
         return (
           <button
             key={o.value}
             type="button"
-            {...(role === "radio" ? { role: "radio", "aria-checked": on } : { "aria-pressed": on })}
+            disabled={o.disabled}
+            {...(isRadio
+              ? { role: "radio", "aria-checked": on, tabIndex: o.value === tabStop ? 0 : -1 }
+              : { "aria-pressed": on })}
             onClick={() => onChange(o.value)}
             className="seg-item"
           >

@@ -88,6 +88,8 @@ export function ImportModal({
   ) => Promise<{ added: number; skipped: number; error: string | null }>;
 }) {
   const [source, setSource] = useState<Source>(SOURCES[section.mediaType][0]);
+  // Changing the source leaves focus on the picker, so arrow keys keep working.
+  const [sourcePicked, setSourcePicked] = useState(false);
   const [steamId, setSteamId] = useState("");
   const [username, setUsername] = useState("");
   const [csvStatus, setCsvStatus] = useState<ItemStatus>("completed");
@@ -109,6 +111,7 @@ export function ImportModal({
   const csvRef = useRef<HTMLInputElement>(null);
 
   function reset() {
+    setSourcePicked(false);
     setSteamId("");
     setUsername("");
     setCsvStatus("completed");
@@ -653,6 +656,7 @@ export function ImportModal({
                 value={source}
                 onChange={(s) => {
                   setSource(s);
+                  setSourcePicked(true);
                   setNotice(null);
                 }}
               />
@@ -662,6 +666,7 @@ export function ImportModal({
           {source === "steam" && (
             <FetchForm
               key="steam"
+              autoFocus={!sourcePicked}
               label="Steam ID, vanity name, or profile URL"
               value={steamId}
               onChange={setSteamId}
@@ -672,6 +677,7 @@ export function ImportModal({
           {(source === "mal" || source === "anilist") && (
             <FetchForm
               key={source}
+              autoFocus={!sourcePicked}
               label={`${SOURCE_LABEL[source]} username`}
               value={username}
               onChange={setUsername}
@@ -908,12 +914,14 @@ export function ImportModal({
 
 /** One line to type a profile into, and the button that reads it. */
 function FetchForm({
+  autoFocus,
   label,
   value,
   onChange,
   onFetch,
   loading,
 }: {
+  autoFocus: boolean;
   label: string;
   value: string;
   onChange: (v: string) => void;
@@ -925,7 +933,7 @@ function FetchForm({
       <ListGroup>
         <div className="form-row" data-text="">
           <input
-            autoFocus
+            autoFocus={autoFocus}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onFetch()}

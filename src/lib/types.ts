@@ -43,8 +43,10 @@ export type BacklogItem = {
   progress: number | null;
   /** Hours played (games). */
   hours_played: number | null;
-  /** Owner-only free-text notes, editable at any status. */
+  /** Owner-only free-text notes, editable at any status. Stored in `item_notes`. */
   notes: string | null;
+  /** Only when `notes` was really loaded; never stored (see lib/item-notes). */
+  notes_loaded?: boolean;
   /** Set when pinned to the "Up next" row. */
   pinned_at: string | null;
   /** Games only: an ongoing live-service/multiplayer title with no real "completed" state. */

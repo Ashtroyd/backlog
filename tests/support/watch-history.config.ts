@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 const cwd = resolve(__dirname, '../..');
 export default defineConfig({
   metadata: { isolatedWatchHistory: true },
-  testDir: '..', testMatch: ['watch-history.spec.ts', 'diary.spec.ts', 'episode-ratings.spec.ts', 'year-goals.spec.ts', 'steam-sync.spec.ts', 'calendar.spec.ts'], workers: 1,
+  testDir: '..', testMatch: ['watch-history.spec.ts', 'diary.spec.ts', 'episode-ratings.spec.ts', 'year-goals.spec.ts', 'steam-sync.spec.ts', 'calendar.spec.ts', 'item-notes.spec.ts'], workers: 1,
   timeout: 60_000, use: { baseURL: 'http://localhost:3102', trace: 'retain-on-failure', actionTimeout: 10_000 },
   webServer: [
     { cwd, command: 'node tests/support/review-server.mjs', url: 'http://127.0.0.1:3101/__review/state', reuseExistingServer: false },

@@ -29,6 +29,7 @@ import {
   monthLabel,
   type TopPick,
 } from "@/lib/top-picks";
+import { asLastKnown } from "@/lib/item-notes";
 import { SECTION_BY_MEDIA, SECTIONS, type Section } from "@/lib/sections";
 import { toast } from "@/lib/toast-bus";
 import { removeWithUndo, saveWithUndo } from "@/lib/undo";
@@ -70,6 +71,16 @@ type UpNextCache = {
   picks: TopPick[] | null;
   friendPicks: FriendPicks[] | null;
 };
+
+/** The shelves as this device keeps them: notes on them are only last-known. */
+function asDeviceCopy(cache: UpNextCache): UpNextCache {
+  return {
+    ...cache,
+    continueItems: asLastKnown(cache.continueItems),
+    reviews: asLastKnown(cache.reviews),
+    picks: cache.picks?.map((p) => ({ ...p, item: asLastKnown([p.item])[0] })) ?? null,
+  };
+}
 
 // FriendItemModal always wants a Profile, but Home.tsx has no single friend
 // in scope until a pick is actually clicked — this stand-in is only ever
@@ -164,7 +175,8 @@ export default function Home() {
   // Last visit's shelves draw straight away and are replaced as fresh data
   // lands. Top picks are per month, so a new month starts without them.
   const [cached] = useState(() => {
-    const c = readUserCache<UpNextCache>("upnext", myId);
+    const saved = readUserCache<UpNextCache>("upnext:2", myId);
+    const c = saved && asDeviceCopy(saved);
     return c && c.month !== month ? { ...c, picks: null, friendPicks: null } : c;
   });
   const [continueItems, setContinueItems] = useState<BacklogItem[] | null>(
@@ -187,14 +199,14 @@ export default function Home() {
   // Keep that copy current once the essentials have loaded.
   useEffect(() => {
     if (!myId || continueItems === null || reviews === null || picks === null) return;
-    writeUserCache<UpNextCache>("upnext", myId, {
+    writeUserCache("upnext:2", myId, asDeviceCopy({
       month,
       continueItems,
       reviews,
       recs,
       picks,
       friendPicks,
-    });
+    }));
   }, [myId, month, continueItems, reviews, recs, picks, friendPicks]);
   const [openFriendPick, setOpenFriendPick] = useState<{
     item: BacklogItem;
@@ -256,6 +268,7 @@ export default function Home() {
 
   async function saveItem(item: BacklogItem, patch: UpdatePatch) {
     const result = await updateItemDirect(item, patch);
+    if (result.savedNote) patchLocalItem(item.id, result.savedNote);
     if (!result.error) {
       patchLocalItem(item.id, result.fields as Partial<BacklogItem>);
       // Started (or put back) in progress: onto the front of the shelves.

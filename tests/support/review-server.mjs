@@ -159,6 +159,18 @@ let watchSessions = [];
 let diaryEntries = [];
 let episodeRatings = [];
 let goals = [];
+/** Private notes: their own table, like the real one. The items rows never hold any. */
+let itemNotes = [];
+/** What the database does when an older copy of the app sends notes on an item. */
+function moveNotes(item) {
+  const text = item.notes;
+  item.notes = null;
+  if (!text?.trim()) return;
+  const saved = itemNotes.find((n) => n.item_id === item.id);
+  if (!saved) itemNotes.push({ item_id: item.id, user_id: item.user_id, notes: text, updated_at: new Date().toISOString() });
+  else if (text.includes(saved.notes)) saved.notes = text;
+  else if (!saved.notes.includes(text)) saved.notes += `\n\n${text}`;
+}
 let steamLinks = [];
 let steamPlaytime = [];
 let steamPrivate = false;
@@ -167,7 +179,7 @@ let tables = {};
 const sample = process.env.REVIEW_SAMPLE
   ? await import("../../.claude/skills/previewing-full-pages/scripts/sample.mjs")
   : null;
-if (sample) ({ items, goals, diaryEntries, watchSessions, tables } = sample.sampleState(base, profile));
+if (sample) ({ items, itemNotes, goals, diaryEntries, watchSessions, tables } = sample.sampleState(base, profile));
 // A stand-in Steam library: one game in the review library and played
 // long ago, one waiting in the backlog, and two not in the library.
 const daysAgo = (n) => Math.floor(Date.now() / 1000) - n * 86400;
@@ -233,7 +245,7 @@ http
       failNext = true;
       return json(res, { ready: true });
     }
-    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries, episodeRatings, goals, steamLinks, steamPlaytime });
+    if (url.pathname === "/__review/state") return json(res, { items, itemNotes, writes, diaryEntries, episodeRatings, goals, steamLinks, steamPlaytime });
     // Steam Web API stand-in (the app's server calls it with STEAM_API_BASE).
     if (url.pathname === "/steam-api/ISteamUser/ResolveVanityURL/v0001/") {
       return json(res, { response: url.searchParams.get("vanityurl") === "reviewer" ? { steamid: "76561197960287930", success: 1 } : { success: 42 } });
@@ -363,6 +375,29 @@ http
       }
       return json(res, matched);
     }
+    if (url.pathname === "/rest/v1/item_notes") {
+      const matched = itemNotes.filter((row) => matches(row, url.searchParams));
+      if (req.method === "POST") {
+        const input = await body(req);
+        if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
+        const skip = String(req.headers.prefer).includes("ignore-duplicates");
+        for (const row of Array.isArray(input) ? input : [input]) {
+          if (!row.notes?.trim() || !items.some((i) => i.id === row.item_id && i.user_id === user.id)) return json(res, { message: "Refused", code: "42501" }, 403);
+          const saved = itemNotes.find((n) => n.item_id === row.item_id);
+          if (!saved) itemNotes.push({ ...row, user_id: user.id });
+          else if (!skip) Object.assign(saved, row);
+        }
+        writes.push({ method: "UPSERT", table: "item_notes", input });
+        return json(res, null, 201);
+      }
+      if (req.method === "DELETE") {
+        if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
+        itemNotes = itemNotes.filter((row) => !matched.includes(row));
+        writes.push({ method: "DELETE", table: "item_notes", ids: matched.map((row) => row.item_id) });
+        return json(res, null, 204);
+      }
+      return json(res, req.headers.accept?.includes("object") ? (matched[0] ?? null) : matched);
+    }
     if (url.pathname === "/rest/v1/episode_watch_sessions") {
       const rows = watchSessions.filter((row) => matches(row, url.searchParams)).sort((a, b) => b.created_at.localeCompare(a.created_at));
       return json(res, rows.slice(0, Number(url.searchParams.get("limit") ?? 20)));
@@ -482,7 +517,7 @@ http
           );
         }
         writes.push({ method: "PATCH", ids: matched.map((i) => i.id), patch });
-        for (const item of matched) Object.assign(item, patch);
+        for (const item of matched) { Object.assign(item, patch); moveNotes(item); }
         return json(
           res,
           req.headers.accept?.includes("object") ? matched[0] : matched,
@@ -490,12 +525,15 @@ http
       }
       if (req.method === "POST") {
         const rows = await body(req);
-        items.push(...(Array.isArray(rows) ? rows : [rows]).map((row) => ({ ...base, id: row.id ?? `added-${items.length}`, ...row })));
+        const added = (Array.isArray(rows) ? rows : [rows]).map((row) => ({ ...base, id: row.id ?? `added-${items.length}`, ...row }));
+        items.push(...added);
+        added.forEach(moveNotes);
         writes.push({ method: "POST", rows });
         return json(res, rows, 201);
       }
       if (req.method === "DELETE") {
         items = items.filter((i) => !matched.includes(i));
+        itemNotes = itemNotes.filter((n) => items.some((i) => i.id === n.item_id));
         return json(res, []);
       }
       let data = matched;

@@ -12,10 +12,13 @@ import { supabase } from "./supabase";
 import { offlineGet, offlineSet } from "./offline-store";
 import { onSteamChange } from "./steam-client";
 import { useOnline } from "./use-online";
+import { asLastKnown, cleanNote, toItemRow, toNoteRows, withNotes } from "./item-notes";
+import { loadMyNotes, restoreNotes, saveMyNote } from "./item-notes-data";
 import type { WatchInput } from "./watch-history";
 import {
   buildBackup,
   looksLikeItem,
+  noteRows,
   parseBackup,
   planRestore,
 } from "./backup";
@@ -113,7 +116,8 @@ export type UpdatePatch = {
   current_thoughts?: string | null;
 };
 
-/** Builds the DB field set for a patch, trimming text and deriving completed_at/meta. */
+/** Builds the items field set for a patch, trimming text and deriving
+    completed_at/meta. Notes have their own table (see updateItemDirect). */
 function normalizeUpdateFields(
   existing: BacklogItem | undefined,
   patch: UpdatePatch,
@@ -142,9 +146,6 @@ function normalizeUpdateFields(
   if (patch.progress !== undefined) fields.progress = patch.progress;
   if (patch.hours_played !== undefined)
     fields.hours_played = patch.hours_played;
-  if (patch.notes !== undefined) {
-    fields.notes = patch.notes?.trim() ? patch.notes.trim() : null;
-  }
   if (patch.pinned_at !== undefined) fields.pinned_at = patch.pinned_at;
   if (patch.live_service !== undefined)
     fields.live_service = patch.live_service;
@@ -181,8 +182,20 @@ async function importLegacyLocalItems(userId: string) {
     if ((count ?? 0) === 0) {
       const { error: insertError } = await supabase
         .from("items")
-        .insert(valid.map((i) => ({ ...i, user_id: userId })));
+        .insert(valid.map((i) => ({ ...toItemRow(i), user_id: userId })));
       if (insertError) throw insertError;
+    }
+    // Outside the check above, so a try that stopped after the titles went up
+    // still brings their notes next time.
+    const notes = toNoteRows(valid, userId);
+    for (let i = 0; i < notes.length; i += 100) {
+      const chunk = notes.slice(i, i + 100);
+      const { data: mine, error: mineError } = await supabase.from("items").select("id")
+        .eq("user_id", userId).in("id", chunk.map((n) => n.item_id));
+      if (mineError) throw mineError;
+      const ids = new Set(mine.map((row) => row.id));
+      const restored = await restoreNotes(chunk.filter((n) => ids.has(n.item_id)));
+      if (restored.error) throw new Error(restored.error);
     }
   }
 
@@ -213,10 +226,23 @@ function cacheSet(userId: string, mediaType: MediaType, items: BacklogItem[]) {
   }
   itemsCache.map.set(mediaType, items);
   // And on the device, so the section opens offline or after a relaunch.
-  void offlineSet(offlineKey(userId, mediaType), items);
+  void offlineSet(offlineKey(userId, mediaType), asLastKnown(items));
 }
 
 const offlineKey = (userId: string, mediaType: MediaType) => `items:${userId}:${mediaType}`;
+
+const MEDIA_TYPES: MediaType[] = ["game", "movie", "series", "anime"];
+async function savedCopy(userId: string, mediaType: MediaType) {
+  const copy = await offlineGet<BacklogItem[]>(offlineKey(userId, mediaType));
+  return copy && asLastKnown(copy);
+}
+const savedCopies = (userId: string) => Promise.all(MEDIA_TYPES.map((type) => savedCopy(userId, type)));
+
+/** Your own rows with their notes, or the device's last-known text if those didn't load. */
+async function withMyNotes(rows: BacklogItem[], notes: Map<string, string> | null, userId: string) {
+  if (notes) return withNotes(rows, notes);
+  return withNotes(rows, null, (await savedCopies(userId)).flatMap((copy) => copy ?? []));
+}
 
 export function useBacklog(mediaType: MediaType) {
   const { session } = useAuth();
@@ -256,7 +282,7 @@ export function useBacklog(mediaType: MediaType) {
     // No copy in memory (a cold start): paint the device's copy while the
     // network answers — or instead of it, offline.
     if (!haveCopy) {
-      offlineGet<BacklogItem[]>(offlineKey(userId, mediaType)).then((saved) => {
+      savedCopy(userId, mediaType).then((saved) => {
         if (!alive || fresh || !saved) return;
         haveCopy = true;
         itemsCache.userId = userId;
@@ -269,17 +295,21 @@ export function useBacklog(mediaType: MediaType) {
       try {
         if (!online) throw new Error("offline");
         await importLegacyLocalItems(userId);
-        const { data, error } = await supabase
-          .from("items")
-          .select("*")
-          .eq("user_id", userId)
-          .eq("media_type", mediaType)
-          .order("created_at", { ascending: false });
+        const [{ data, error }, notes] = await Promise.all([
+          supabase
+            .from("items")
+            .select("*")
+            .eq("user_id", userId)
+            .eq("media_type", mediaType)
+            .order("created_at", { ascending: false }),
+          loadMyNotes(userId),
+        ]);
         if (error) throw error;
+        const loaded = await withMyNotes(data as BacklogItem[], notes, userId);
         fresh = true;
         if (alive) {
-          cacheSet(userId, mediaType, data as BacklogItem[]);
-          setItems(data as BacklogItem[]);
+          cacheSet(userId, mediaType, loaded);
+          setItems(loaded);
           setLoadError(null);
           setReady(true);
         }
@@ -287,7 +317,7 @@ export function useBacklog(mediaType: MediaType) {
         if (online) console.warn("Could not load items from Supabase", err);
         if (!alive) return;
         // Give the device copy a moment to land before calling it an error.
-        await offlineGet(offlineKey(userId, mediaType));
+        await savedCopy(userId, mediaType);
         if (!alive || haveCopy) return;
         setLoadError(
           online
@@ -333,6 +363,7 @@ export function useBacklog(mediaType: MediaType) {
         progress: null,
         hours_played: null,
         notes: null,
+        notes_loaded: true,
         pinned_at: null,
         live_service: false,
         current_thoughts: null,
@@ -342,7 +373,7 @@ export function useBacklog(mediaType: MediaType) {
       };
       const { error } = await supabase
         .from("items")
-        .insert({ ...item, user_id: userId });
+        .insert({ ...toItemRow(item), user_id: userId });
       if (error) {
         if (error.code === "23505") return { error: "duplicate" };
         return { error: error.message };
@@ -399,6 +430,7 @@ export function useBacklog(mediaType: MediaType) {
           progress: input.progress ?? null,
           hours_played: input.hoursPlayed ?? null,
           notes: null,
+          notes_loaded: true,
           pinned_at: null,
           live_service: false,
           current_thoughts: null,
@@ -423,7 +455,7 @@ export function useBacklog(mediaType: MediaType) {
         const chunk = rows.slice(i, i + CHUNK);
         const { error } = await supabase
           .from("items")
-          .insert(chunk.map((r) => ({ ...r, user_id: userId })));
+          .insert(chunk.map((r) => ({ ...toItemRow(r), user_id: userId })));
         if (error) {
           const committedSoFar = inserted.filter(
             (r) => r.media_type === mediaType,
@@ -449,6 +481,9 @@ export function useBacklog(mediaType: MediaType) {
       try {
         const result = await updateItemDirect(item, patch);
         if (result.error) {
+          const { savedNote } = result;
+          if (savedNote)
+            commit((previous) => previous.map((i) => (i.id === id ? { ...i, ...savedNote } : i)));
           return result;
         }
         commit((previous) =>
@@ -545,7 +580,12 @@ export function useBacklog(mediaType: MediaType) {
 export async function updateItemDirect(
   item: BacklogItem,
   patch: UpdatePatch,
-): Promise<{ error: string | null; fields: Record<string, unknown> }> {
+): Promise<{
+  error: string | null;
+  fields: Record<string, unknown>;
+  /** With an error: the note did save, though the rest didn't. */
+  savedNote?: Pick<BacklogItem, "notes" | "notes_loaded">;
+}> {
   if (patch.watch || patch.undoWatch) {
     if (Object.keys(patch).length !== 1) return { error: "Save other changes before logging episodes.", fields: {} };
     const watch = patch.watch;
@@ -556,7 +596,7 @@ export async function updateItemDirect(
           p_episodes: watch.episodes, p_rewatch: watch.rewatch,
         })
       : await supabase.rpc("undo_episode_watch", { p_item_id: item.id, p_session_id: patch.undoWatch });
-    return { error: error?.message ?? (!data ? "Couldn't save this watch log." : null), fields: data ?? {} };
+    return { error: error?.message ?? (!data ? "Couldn't save this watch log." : null), fields: toItemRow(data ?? {}) };
   }
   if (patch.log) {
     if (Object.keys(patch).length !== 1) return { error: "Save other changes before logging.", fields: {} };
@@ -566,7 +606,7 @@ export async function updateItemDirect(
       p_minutes: log.minutes, p_rating: log.rating, p_note: log.note,
       p_rewatch: log.rewatch, p_finished: log.finished,
     });
-    return { error: error?.message ?? (!data ? "Couldn't save this log." : null), fields: data ?? {} };
+    return { error: error?.message ?? (!data ? "Couldn't save this log." : null), fields: toItemRow(data ?? {}) };
   }
   const fields = normalizeUpdateFields(item, patch);
 
@@ -585,13 +625,23 @@ export async function updateItemDirect(
       if (error) return { error: error.message, fields };
     }
   }
+  // The note goes first: if it fails nothing else is saved, and if the title
+  // fails after it, saving again writes the same note.
+  let savedNote: Pick<BacklogItem, "notes" | "notes_loaded"> | undefined;
+  if (patch.notes !== undefined) {
+    const notes = cleanNote(patch.notes);
+    const { error } = await saveMyNote(item.id, notes);
+    if (error) return { error, fields };
+    savedNote = { notes, notes_loaded: true };
+  }
   const { error } = await supabase
     .from("items")
     .update(fields)
     .eq("id", item.id)
     .select("id")
     .single();
-  return { error: error?.message ?? null, fields };
+  if (error) return { error: error.message, fields, savedNote };
+  return { error: null, fields: { ...fields, ...savedNote } };
 }
 
 /** Deletes a single item outside any section hook (see updateItemDirect). */
@@ -632,30 +682,32 @@ export async function addItemToLibrary(
 
 /* ---------- homescreen ---------- */
 
+/** Every items row of yours, without notes, in pages (the API stops at 1,000). */
+async function loadMyRows(userId: string): Promise<BacklogItem[]> {
+  const rows: BacklogItem[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.from("items").select("*")
+      .eq("user_id", userId).order("id").range(offset, offset + 999);
+    if (error) throw error;
+    rows.push(...(data as BacklogItem[]));
+    if (data.length < 1000) return rows;
+  }
+}
+
 /** Every item in the signed-in user's library, across all media types. */
 export async function fetchAllMyItems(userId: string): Promise<BacklogItem[]> {
-  const types: MediaType[] = ["game", "movie", "series", "anime"];
-  const saved = () => Promise.all(types.map((type) =>
-    offlineGet<BacklogItem[]>(offlineKey(userId, type)),
-  ));
   try {
     if (!navigator.onLine) throw new Error("offline");
-    const items: BacklogItem[] = [];
-    for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await supabase.from("items").select("*")
-        .eq("user_id", userId).order("id").range(offset, offset + 999);
-      if (error) throw error;
-      items.push(...(data as BacklogItem[]));
-      if (data.length < 1000) break;
-    }
+    const [rows, notes] = await Promise.all([loadMyRows(userId), loadMyNotes(userId)]);
+    const items = await withMyNotes(rows, notes, userId);
     const { data: { session } } = await supabase.auth.getSession();
     // A sign-out while this request was in flight must not repopulate the cache.
     if (session?.user.id === userId) {
-      for (const type of types) cacheSet(userId, type, items.filter((item) => item.media_type === type));
+      for (const type of MEDIA_TYPES) cacheSet(userId, type, items.filter((item) => item.media_type === type));
     }
     return items;
   } catch (error) {
-    const copies = await saved();
+    const copies = await savedCopies(userId);
     if (copies.some((copy) => copy !== null)) return copies.flatMap((copy) => copy ?? []);
     throw error;
   }
@@ -666,15 +718,18 @@ export async function fetchRecentReviews(
   userId: string,
   limit = 6,
 ): Promise<BacklogItem[]> {
-  const { data, error } = await supabase
-    .from("items")
-    .select("*")
-    .eq("user_id", userId)
-    .or("review.not.is.null,current_thoughts.not.is.null")
-    .order("updated_at", { ascending: false })
-    .limit(limit);
+  const [{ data, error }, notes] = await Promise.all([
+    supabase
+      .from("items")
+      .select("*")
+      .eq("user_id", userId)
+      .or("review.not.is.null,current_thoughts.not.is.null")
+      .order("updated_at", { ascending: false })
+      .limit(limit),
+    loadMyNotes(userId),
+  ]);
   if (error) throw error;
-  return (data as BacklogItem[]) ?? [];
+  return withMyNotes((data as BacklogItem[]) ?? [], notes, userId);
 }
 
 /** Titles currently in progress, most recently touched first — the "pick back up" shelf. */
@@ -682,32 +737,38 @@ export async function fetchContinueItems(
   userId: string,
   limit = 8,
 ): Promise<BacklogItem[]> {
-  const { data, error } = await supabase
-    .from("items")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("status", "in_progress")
-    .order("updated_at", { ascending: false })
-    .limit(limit);
+  const [{ data, error }, notes] = await Promise.all([
+    supabase
+      .from("items")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("status", "in_progress")
+      .order("updated_at", { ascending: false })
+      .limit(limit),
+    loadMyNotes(userId),
+  ]);
   if (error) throw error;
-  return (data as BacklogItem[]) ?? [];
+  return withMyNotes((data as BacklogItem[]) ?? [], notes, userId);
 }
 
 /* ---------- backup ---------- */
 
 const INSERT_CHUNK = 500;
 
-/** Downloads the whole cloud library, with dated watch history, as a JSON backup file. */
+/** Downloads the whole cloud library, with private notes and dated watch history, as a JSON backup file. */
 export async function exportBacklog() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not signed in.");
-  const [items, sessions] = await Promise.all([
+  const [items, sessions, notes] = await Promise.all([
     fetchAllRows("items", user.id),
     fetchAllRows("episode_watch_sessions", user.id),
+    loadMyNotes(user.id, 30_000),
   ]);
-  const backup = buildBackup(items, sessions);
+  // No file is better than one that quietly leaves the notes out.
+  if (!notes) throw new Error("Couldn't load your notes.");
+  const backup = buildBackup(items, sessions, notes);
   const blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: "application/json",
   });
@@ -742,7 +803,7 @@ async function fetchAllRows(
 
 /** Inserts in chunks; returns the first error message, or null. */
 async function insertAll(
-  table: "items" | "episode_watch_sessions",
+  table: "items" | "episode_watch_sessions" | "item_notes",
   rows: object[],
 ): Promise<string | null> {
   for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
@@ -752,7 +813,7 @@ async function insertAll(
   return null;
 }
 
-/** Deletes the user's library (watch sessions cascade); returns an error message, or null. */
+/** Deletes the user's library (watch sessions and notes cascade); returns an error message, or null. */
 async function deleteLibrary(userId: string): Promise<string | null> {
   const { error } = await supabase.from("items").delete().eq("user_id", userId);
   return error ? error.message : null;
@@ -760,9 +821,9 @@ async function deleteLibrary(userId: string): Promise<string | null> {
 
 /**
  * Replaces the cloud library with a backup file, with its watch history,
- * keeping current history for titles that come back. All rows are checked
- * and given fresh ids in `planRestore`. If any write fails after the
- * delete, the library and watch history are put back exactly as they were.
+ * keeping current history and notes for titles that come back. All rows are
+ * checked and given fresh ids in `planRestore`. If any write fails after the
+ * delete, the library, watch history and notes are put back as they were.
  */
 export async function importBacklog(
   text: string,
@@ -773,34 +834,42 @@ export async function importBacklog(
 
   let items: Record<string, unknown>[];
   let sessions: Record<string, unknown>[];
+  let notes: Map<string, string> | null;
   try {
-    [items, sessions] = await Promise.all([
+    [items, sessions, notes] = await Promise.all([
       fetchAllRows("items", userId),
       fetchAllRows("episode_watch_sessions", userId),
+      loadMyNotes(userId, 30_000),
     ]);
   } catch (e) {
     return { error: `Couldn't read your library, so nothing was changed. ${(e as Error).message ?? ""}`.trim() };
   }
-  const plan = planRestore(parsed, sessions, userId);
+  // Nothing is deleted until we know the notes can be put back.
+  if (!notes) return { error: "Couldn't read your notes, so nothing was changed. Try again." };
+  const plan = planRestore(parsed, { sessions, notes }, userId);
 
   const deleteError = await deleteLibrary(userId);
   if (deleteError) return { error: `Restore failed, so nothing was changed. ${deleteError}` };
 
+  // Notes go after their titles: item_notes needs the items row to exist.
   const failure =
     (await insertAll("items", plan.items)) ??
-    (await insertAll("episode_watch_sessions", plan.sessions));
+    (await insertAll("episode_watch_sessions", plan.sessions)) ??
+    (await insertAll("item_notes", plan.notes));
   if (!failure) return { count: plan.items.length, watchCount: plan.sessions.length };
 
+  // Deleting the items again also clears any sessions and notes written above (cascade).
   const rollbackFailure =
     (await deleteLibrary(userId)) ??
-    (await insertAll("items", items)) ??
-    (await insertAll("episode_watch_sessions", sessions));
+    (await insertAll("items", items.map((i) => ({ ...i, notes: null })))) ??
+    (await insertAll("episode_watch_sessions", sessions)) ??
+    (await insertAll("item_notes", noteRows(notes, userId)));
   if (rollbackFailure) {
     return {
-      error: `Restore failed, and putting your library back also failed, so some titles or watch history may be missing. ${failure} / ${rollbackFailure}`,
+      error: `Restore failed, and putting your library back also failed, so some titles, watch history or notes may be missing. ${failure} / ${rollbackFailure}`,
     };
   }
   return {
-    error: `Restore failed, so your library and watch history were put back as they were. ${failure}`,
+    error: `Restore failed, so your library, watch history and notes were put back as they were. ${failure}`,
   };
 }
