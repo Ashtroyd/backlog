@@ -80,7 +80,7 @@ export function AccountSheet({
       const ok = await confirm({
         title: "Import backup?",
         message:
-          "This replaces your entire library with the file's contents. Dated watch history in the file is restored, and your current history is kept for any title that is in the file.",
+          "Your library is replaced by the file's titles and watch history, and your current watch history is kept for titles in the file; diary entries, episode ratings, top picks and comments on your current titles are removed. If anything goes wrong, your library stays as it is.",
         confirmLabel: "Import",
         danger: true,
       });

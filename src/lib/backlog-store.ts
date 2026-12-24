@@ -17,8 +17,7 @@ import {
   buildBackup,
   looksLikeItem,
   parseBackup,
-  watchSessionsToRestore,
-  type BackupWatchSession,
+  planRestore,
 } from "./backup";
 import type { DiaryInput } from "./diary";
 import type {
@@ -705,15 +704,10 @@ export async function exportBacklog() {
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not signed in.");
   const [items, sessions] = await Promise.all([
-    supabase
-      .from("items")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false }),
-    fetchAllWatchSessions(user.id),
+    fetchAllRows("items", user.id),
+    fetchAllRows("episode_watch_sessions", user.id),
   ]);
-  if (items.error) throw items.error;
-  const backup = buildBackup(items.data ?? [], sessions);
+  const backup = buildBackup(items, sessions);
   const blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: "application/json",
   });
@@ -725,28 +719,50 @@ export async function exportBacklog() {
   URL.revokeObjectURL(url);
 }
 
-/** Every dated watch log the user owns, oldest first, paged past the API row cap. */
-async function fetchAllWatchSessions(userId: string): Promise<BackupWatchSession[]> {
-  const rows: BackupWatchSession[] = [];
+/** Every row the user owns in a table, oldest first, paged past the API's 1,000-row cap. */
+async function fetchAllRows(
+  table: "items" | "episode_watch_sessions",
+  userId: string,
+): Promise<Record<string, unknown>[]> {
+  const rows: Record<string, unknown>[] = [];
   const page = 1000;
   for (let from = 0; ; from += page) {
     const { data, error } = await supabase
-      .from("episode_watch_sessions")
+      .from(table)
       .select("*")
       .eq("user_id", userId)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .range(from, from + page - 1);
     if (error) throw error;
-    rows.push(...((data ?? []) as BackupWatchSession[]));
+    rows.push(...((data ?? []) as Record<string, unknown>[]));
     if (!data || data.length < page) return rows;
   }
 }
 
+/** Inserts in chunks; returns the first error message, or null. */
+async function insertAll(
+  table: "items" | "episode_watch_sessions",
+  rows: object[],
+): Promise<string | null> {
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+    const { error } = await supabase.from(table).insert(rows.slice(i, i + INSERT_CHUNK));
+    if (error) return error.message;
+  }
+  return null;
+}
+
+/** Deletes the user's library (watch sessions cascade); returns an error message, or null. */
+async function deleteLibrary(userId: string): Promise<string | null> {
+  const { error } = await supabase.from("items").delete().eq("user_id", userId);
+  return error ? error.message : null;
+}
+
 /**
- * Replaces the cloud library with the contents of a backup file. Watch
- * history from the file is restored, and current history for titles that
- * come back is kept (deleting items would otherwise cascade it away).
+ * Replaces the cloud library with a backup file, with its watch history,
+ * keeping current history for titles that come back. All rows are checked
+ * and given fresh ids in `planRestore`. If any write fails after the
+ * delete, the library and watch history are put back exactly as they were.
  */
 export async function importBacklog(
   text: string,
@@ -754,36 +770,37 @@ export async function importBacklog(
 ): Promise<{ count: number; watchCount: number } | { error: string }> {
   const parsed = parseBackup(text);
   if ("error" in parsed) return parsed;
-  const valid = parsed.items;
 
-  let current: BackupWatchSession[];
+  let items: Record<string, unknown>[];
+  let sessions: Record<string, unknown>[];
   try {
-    current = (await fetchAllWatchSessions(userId)).map(
-      ({ user_id: _user, ...rest }: BackupWatchSession & { user_id?: string }) => rest,
-    );
+    [items, sessions] = await Promise.all([
+      fetchAllRows("items", userId),
+      fetchAllRows("episode_watch_sessions", userId),
+    ]);
   } catch (e) {
-    return { error: (e as Error).message ?? "Couldn't read your watch history." };
+    return { error: `Couldn't read your library, so nothing was changed. ${(e as Error).message ?? ""}`.trim() };
   }
-  const sessions = watchSessionsToRestore(valid, parsed.watchSessions, current);
+  const plan = planRestore(parsed, sessions, userId);
 
-  const { error: deleteError } = await supabase
-    .from("items")
-    .delete()
-    .eq("user_id", userId);
-  if (deleteError) return { error: deleteError.message };
+  const deleteError = await deleteLibrary(userId);
+  if (deleteError) return { error: `Restore failed, so nothing was changed. ${deleteError}` };
 
-  for (let i = 0; i < valid.length; i += INSERT_CHUNK) {
-    const { error: insertError } = await supabase
-      .from("items")
-      .insert(valid.slice(i, i + INSERT_CHUNK).map((item) => ({ ...item, user_id: userId })));
-    if (insertError) return { error: insertError.message };
+  const failure =
+    (await insertAll("items", plan.items)) ??
+    (await insertAll("episode_watch_sessions", plan.sessions));
+  if (!failure) return { count: plan.items.length, watchCount: plan.sessions.length };
+
+  const rollbackFailure =
+    (await deleteLibrary(userId)) ??
+    (await insertAll("items", items)) ??
+    (await insertAll("episode_watch_sessions", sessions));
+  if (rollbackFailure) {
+    return {
+      error: `Restore failed, and putting your library back also failed, so some titles or watch history may be missing. ${failure} / ${rollbackFailure}`,
+    };
   }
-  for (let i = 0; i < sessions.length; i += INSERT_CHUNK) {
-    const { error: watchError } = await supabase
-      .from("episode_watch_sessions")
-      .insert(sessions.slice(i, i + INSERT_CHUNK).map((s) => ({ ...s, user_id: userId })));
-    if (watchError)
-      return { error: `Library restored, but watch history failed: ${watchError.message}` };
-  }
-  return { count: valid.length, watchCount: sessions.length };
+  return {
+    error: `Restore failed, so your library and watch history were put back as they were. ${failure}`,
+  };
 }
