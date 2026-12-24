@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { exportBacklog, importBacklog, useAuth } from "@/lib/backlog-store";
 import { supabase } from "@/lib/supabase";
 import { openWelcome } from "@/lib/welcome-bus";
@@ -9,6 +9,7 @@ import { openShortcuts } from "@/lib/shortcut-bus";
 import { openSteam } from "@/lib/steam-client";
 import { toast } from "@/lib/toast-bus";
 import { Avatar } from "./Avatar";
+import { ChangePasswordSheet } from "./ChangePasswordSheet";
 import { useConfirm } from "./ConfirmDialog";
 import { Modal } from "./Modal";
 import { ThemeToggle } from "./ThemeToggle";
@@ -26,6 +27,7 @@ import {
   DownloadIcon,
   GamepadIcon,
   KeyboardIcon,
+  LockIcon,
   TrendingUpIcon,
   UploadIcon,
 } from "./icons";
@@ -45,6 +47,12 @@ export function AccountSheet({
   const { session, profile } = useAuth();
   const confirm = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  function handleChangePassword() {
+    onClose();
+    setTimeout(() => setChangingPassword(true), 300);
+  }
 
   function handleShortcuts() {
     onClose();
@@ -108,66 +116,77 @@ export function AccountSheet({
   }
 
   return (
-    <Modal open={open} onClose={onClose} sheet>
-      <SheetBar title="Account" onClose={onClose} closeLabel="Done" />
-      <div className="space-y-6 px-4 pb-8 pt-2 lg:px-6">
-        {profile && (
-          <ListGroup>
-            <Link href="/profile" onClick={onClose} className="list-row py-3">
-              <Avatar profile={profile} size={48} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{profile.display_name}</span>
-                <span className="type-secondary block truncate">
-                  @{profile.username}
-                  {session?.user.email ? ` · ${session.user.email}` : ""}
+    <>
+      <Modal open={open} onClose={onClose} sheet>
+        <SheetBar title="Account" onClose={onClose} closeLabel="Done" />
+        <div className="space-y-6 px-4 pb-8 pt-2 lg:px-6">
+          {profile && (
+            <ListGroup>
+              <Link href="/profile" onClick={onClose} className="list-row py-3">
+                <Avatar profile={profile} size={48} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{profile.display_name}</span>
+                  <span className="type-secondary block truncate">
+                    @{profile.username}
+                    {session?.user.email ? ` · ${session.user.email}` : ""}
+                  </span>
                 </span>
-              </span>
-              <ChevronRightIcon aria-hidden className="-mr-1 h-4 w-4 shrink-0 text-muted/75" />
-            </Link>
+                <ChevronRightIcon aria-hidden className="-mr-1 h-4 w-4 shrink-0 text-muted/75" />
+              </Link>
+            </ListGroup>
+          )}
+
+          <ListGroup>
+            <ThemeToggle variant="row" />
           </ListGroup>
-        )}
 
-        <ListGroup>
-          <ThemeToggle variant="row" />
-        </ListGroup>
+          <EpisodeNotificationSettings />
 
-        <EpisodeNotificationSettings />
+          <ListGroup>
+            <ListRow href="/calendar" onClick={onClose} icon={<CalendarIcon />} title="Release calendar" opens />
+            <ListRow href="/diary" onClick={onClose} icon={<BookIcon />} title="Diary" opens />
+            <ListRow href="/recap" onClick={onClose} icon={<ClockIcon />} title="Monthly recap" opens />
+            <ListRow href="/year" onClick={onClose} icon={<TrendingUpIcon />} title="Your year in Backlog" opens />
+          </ListGroup>
 
-        <ListGroup>
-          <ListRow href="/calendar" onClick={onClose} icon={<CalendarIcon />} title="Release calendar" opens />
-          <ListRow href="/diary" onClick={onClose} icon={<BookIcon />} title="Diary" opens />
-          <ListRow href="/recap" onClick={onClose} icon={<ClockIcon />} title="Monthly recap" opens />
-          <ListRow href="/year" onClick={onClose} icon={<TrendingUpIcon />} title="Your year in Backlog" opens />
-        </ListGroup>
+          <ListGroup>
+            <ListRow onClick={handleExport} icon={<DownloadIcon />} title="Export Backup" />
+            <ListRow onClick={() => fileRef.current?.click()} icon={<UploadIcon />} title="Import Backup" />
+            <ListRow onClick={handleSteam} icon={<GamepadIcon />} title="Steam Playtime Sync" opens />
+            <ListRow onClick={handleWelcome} icon={<CompassIcon />} title="What's in Backlog" />
+            {/* Only where there's likely a keyboard (a mouse or trackpad). */}
+            <ListRow
+              onClick={handleShortcuts}
+              icon={<KeyboardIcon />}
+              title="Keyboard Shortcuts"
+              className="hidden pointer-fine:flex"
+            />
+          </ListGroup>
 
-        <ListGroup>
-          <ListRow onClick={handleExport} icon={<DownloadIcon />} title="Export Backup" />
-          <ListRow onClick={() => fileRef.current?.click()} icon={<UploadIcon />} title="Import Backup" />
-          <ListRow onClick={handleSteam} icon={<GamepadIcon />} title="Steam Playtime Sync" opens />
-          <ListRow onClick={handleWelcome} icon={<CompassIcon />} title="What's in Backlog" />
-          {/* Only where there's likely a keyboard (a mouse or trackpad). */}
-          <ListRow
-            onClick={handleShortcuts}
-            icon={<KeyboardIcon />}
-            title="Keyboard Shortcuts"
-            className="hidden pointer-fine:flex"
+          <ListGroup>
+            <ListRow onClick={handleChangePassword} icon={<LockIcon />} title="Change Password" opens />
+          </ListGroup>
+
+          <ListGroup>
+            <button type="button" onClick={handleSignOut} className="form-action btn-destructive justify-center">
+              Sign Out
+            </button>
+          </ListGroup>
+
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={handleImportFile}
           />
-        </ListGroup>
-
-        <ListGroup>
-          <button type="button" onClick={handleSignOut} className="form-action btn-destructive justify-center">
-            Sign Out
-          </button>
-        </ListGroup>
-
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          onChange={handleImportFile}
-        />
-      </div>
-    </Modal>
+        </div>
+      </Modal>
+      <ChangePasswordSheet
+        open={changingPassword}
+        email={session?.user.email ?? ""}
+        onClose={() => setChangingPassword(false)}
+      />
+    </>
   );
 }

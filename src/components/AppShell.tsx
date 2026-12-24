@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AuthContext, fetchAllMyItems, useSession } from "@/lib/backlog-store";
+import { clearLinkAddress, getRecoveryUser, subscribeToLink } from "@/lib/supabase";
 import { useOnline } from "@/lib/use-online";
 import { fetchProfile } from "@/lib/social";
 import { openWelcome } from "@/lib/welcome-bus";
@@ -18,6 +19,7 @@ function readCachedProfile() {
 import { AuthScreen } from "./AuthScreen";
 import { AppSkeleton } from "./AppSkeleton";
 import { OfflineBanner } from "./OfflineBanner";
+import { NewPasswordScreen } from "./NewPasswordScreen";
 import { Onboarding } from "./Onboarding";
 import { CommandPalette } from "./CommandPalette";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
@@ -40,10 +42,20 @@ export default function AppShell({
 }: Readonly<{ children: React.ReactNode }>) {
   const { session, ready } = useSession();
   const userId = session?.user?.id ?? null;
+  // Came in through a reset link: the new password comes before everything else.
+  const recoveryUser = useSyncExternalStore(subscribeToLink, getRecoveryUser, () => null);
+  const choosingPassword = userId !== null && recoveryUser === userId;
   const online = useOnline();
   useEffect(() => {
     if (userId && online) void fetchAllMyItems(userId).catch(() => {});
   }, [userId, online]);
+
+  // After a tick, when Next is listening for address changes, and again once the
+  // session is read.
+  useEffect(() => {
+    const t = setTimeout(clearLinkAddress, 0);
+    return () => clearTimeout(t);
+  }, [ready]);
 
   // Tagged with the user it was fetched for, so a sign-out or account switch
   // reads as "not loaded yet" without resetting anything by hand.
@@ -70,7 +82,7 @@ export default function AppShell({
   // effect with a new object reference, so guard with a ref, not a flag in
   // state). It can be reopened from the account sheet.
   useEffect(() => {
-    if (!profile || welcomeChecked.current) return;
+    if (!profile || choosingPassword || welcomeChecked.current) return;
     welcomeChecked.current = true;
     try {
       if (localStorage.getItem("backlog:tourSeen")) return;
@@ -80,7 +92,7 @@ export default function AppShell({
     }
     const t = setTimeout(() => openWelcome(), 600);
     return () => clearTimeout(t);
-  }, [profile]);
+  }, [profile, choosingPassword]);
 
   useEffect(() => {
     if (!userId) return;
@@ -123,6 +135,7 @@ export default function AppShell({
     );
   }
   if (!session) return <AuthScreen />;
+  if (choosingPassword) return <NewPasswordScreen email={session.user.email ?? ""} />;
   if (!profileLoaded) return <AppSkeleton />;
   if (!profile) {
     return <Onboarding userId={session.user.id} onDone={setProfile} />;

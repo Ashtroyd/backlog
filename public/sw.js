@@ -186,6 +186,7 @@ async function trim(cache, maxEntries) {
 function stripQuery(href) {
   const u = new URL(href);
   u.search = "";
+  u.hash = ""; // an emailed link carries sign-in tokens here
   return u.href;
 }
 
