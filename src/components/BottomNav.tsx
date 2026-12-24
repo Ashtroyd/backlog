@@ -141,7 +141,7 @@ export function BottomNav() {
               if (el) itemRefs.current.set(href, el);
             }}
             href={href}
-            aria-label={badge ? `${label}, ${badge} unread` : label}
+            aria-label={badge ? `${label} ${badge > 9 ? "9+" : badge} unread` : label}
             aria-current={isActive(href) ? (pathname === href ? "page" : "true") : undefined}
             onPointerDown={(e) => handlePointerDown(e, href)}
             onClick={(e) => {
@@ -152,7 +152,9 @@ export function BottomNav() {
               lit && !dragRect ? "bg-fill forced-colors:outline" : ""
             }`}
           >
-            <span className="relative">
+            {/* First in the markup, so the visible text reads "Friends 1" like the name. */}
+            <span>{label}</span>
+            <span className="relative -order-1">
               {lit ? <Filled className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)] text-accent-icon" /> : <Icon className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)]" />}
               {!!badge && (
                 <span className="badge absolute -right-[min(0.5rem,8px)] -top-[min(0.25rem,4px)] h-[min(1rem,16px)] min-w-[min(1rem,16px)] px-[min(0.25rem,4px)] text-[min(0.6875rem,11px)]">
@@ -160,7 +162,6 @@ export function BottomNav() {
                 </span>
               )}
             </span>
-            {label}
           </a>
           );
         })}

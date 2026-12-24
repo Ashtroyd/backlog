@@ -12,8 +12,9 @@ function Row({ title, coverUrl, isPrivate, time, note }: { title: string; coverU
   return (
     <li>
       <ListRow
+        wrap
         poster={<CoverImage src={coverUrl} title={title} sizes="40px" />}
-        title={<span className="block truncate font-semibold">{title}</span>}
+        title={<span className="line-clamp-2 hyphens-auto break-words font-semibold">{title}</span>}
         detail={isPrivate && "Private"}
         trailing={
           <span className="text-right">

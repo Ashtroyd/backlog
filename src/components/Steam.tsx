@@ -398,7 +398,7 @@ export function SteamSuggestions({ userId }: { userId: string }) {
               onClick={() => hide(game)}
               disabled={busy === game.appid}
               aria-label={`Hide ${game.name}`}
-              className="btn-plain px-1.5 text-muted"
+              className="btn-plain px-1.5 text-muted hover:text-ink active:text-ink"
             >
               Hide
             </button>

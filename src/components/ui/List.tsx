@@ -51,6 +51,7 @@ export function ListRow({
   title,
   detail,
   trailing,
+  wrap = false,
   opens = false,
   href,
   onClick,
@@ -65,6 +66,8 @@ export function ListRow({
   title: React.ReactNode;
   detail?: React.ReactNode;
   trailing?: React.ReactNode;
+  /** Lets `trailing` drop under the title when they don't fit, as at very large text. */
+  wrap?: boolean;
   opens?: boolean;
   href?: string;
   onClick?: () => void;
@@ -74,6 +77,15 @@ export function ListRow({
   className?: string;
 }) {
   const cls = `list-row ${icon ? "list-row-icon" : ""} ${poster ? "list-row-poster" : ""} ${className}`;
+  const words = (
+    <>
+      <span className={wrap ? "min-w-0 flex-[1_1_5rem]" : "min-w-0 flex-1"}>
+        <span className={detail ? "block truncate font-semibold" : "block"}>{title}</span>
+        {detail && <span className="type-secondary block">{detail}</span>}
+      </span>
+      {trailing && <span className="flex min-w-0 shrink-0 items-center gap-2">{trailing}</span>}
+    </>
+  );
   const inner = (
     <>
       {icon && (
@@ -86,11 +98,7 @@ export function ListRow({
           {poster}
         </span>
       )}
-      <span className="min-w-0 flex-1">
-        <span className={detail ? "block truncate font-semibold" : "block"}>{title}</span>
-        {detail && <span className="type-secondary block">{detail}</span>}
-      </span>
-      {trailing && <span className="flex min-w-0 shrink-0 items-center gap-2">{trailing}</span>}
+      {wrap ? <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">{words}</span> : words}
       {opens && <ChevronRightIcon aria-hidden className="-mr-1 h-4 w-4 shrink-0 text-muted/75" />}
     </>
   );

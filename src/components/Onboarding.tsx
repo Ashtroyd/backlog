@@ -113,7 +113,7 @@ export function Onboarding({
         <button
           type="button"
           onClick={() => supabase.auth.signOut()}
-          className="btn-plain mx-auto mt-5 flex text-muted"
+          className="btn-plain mx-auto mt-5 flex text-muted hover:text-ink active:text-ink"
         >
           Sign out
         </button>

@@ -373,7 +373,7 @@ body {
     flex: none;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.15s, opacity 0.15s, scale 0.15s;
+    transition: color 0.15s, background-color 0.15s, opacity 0.15s, scale 0.15s;
   }
   .btn {
     gap: 0.375rem;
@@ -431,11 +431,15 @@ body {
   .btn-prominent:is(:hover, :active) {
     background: var(--accent-press);
   }
-  :is(.btn, .btn-round):active {
+  :is(.btn, .btn-round, .btn-plain):active {
     scale: 0.98;
   }
+  /* A stronger colour, never a fade: the words must stay readable. */
   .btn-plain:is(:hover, :active) {
-    opacity: 0.65;
+    color: var(--accent-text-hover);
+  }
+  .btn-plain.btn-destructive:is(:hover, :active) {
+    color: color-mix(in srgb, var(--danger) 80%, var(--label));
   }
   :is(.btn, .btn-round, .btn-plain):is(:disabled, [aria-disabled="true"]) {
     opacity: 0.4;
@@ -999,7 +1003,7 @@ body {
     :is(.btn, .btn-round, .btn-plain, .switch, .switch::after) {
       transition: none;
     }
-    :is(.btn, .btn-round):active {
+    :is(.btn, .btn-round, .btn-plain):active {
       scale: 1;
     }
   }

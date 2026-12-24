@@ -222,8 +222,9 @@ function Story({ story, goals, playtime }: { story: YearStory; goals: Goal[]; pl
               {story.busiestDay && (
                 <ListRow
                   className="py-3"
+                  wrap
                   title={<><span className="type-footnote block">Busiest day</span><span className="font-semibold">{shortDate(story.busiestDay.date)}</span></>}
-                  trailing={<span className="type-secondary">{story.busiestDay.count} things logged</span>}
+                  trailing={<span className="type-secondary">{story.busiestDay.count} {story.busiestDay.count === 1 ? "thing" : "things"} logged</span>}
                 />
               )}
             </div>

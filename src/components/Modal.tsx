@@ -68,8 +68,17 @@ const FOCUSABLE =
 
 /** Open dialogs, the topmost last. Only that one answers the keyboard, so
     Escape in the log sheet can't also close the title sheet behind it. */
-const openDialogs: ((e: KeyboardEvent) => void)[] = [];
-const onDialogKey = (e: KeyboardEvent) => openDialogs.at(-1)?.(e);
+type OpenDialog = { onKey: (e: KeyboardEvent) => void; panel: React.RefObject<HTMLElement | null> };
+const openDialogs: OpenDialog[] = [];
+const onDialogKey = (e: KeyboardEvent) => openDialogs.at(-1)?.onKey(e);
+
+/** After a dialog closes: focus its opener, or the sheet beneath when the
+    opener has gone (a menu item, say) or sits behind that sheet. */
+function restoreFocus(opener: HTMLElement | null) {
+  const beneath = openDialogs.at(-1)?.panel.current;
+  if (!beneath || (opener && beneath.contains(opener))) opener?.focus?.();
+  else if (!beneath.contains(document.activeElement)) beneath.focus({ preventScroll: true });
+}
 
 /**
  * Shared animated dialog: dimmed page, neutral panel, Esc / click-away to
@@ -150,12 +159,13 @@ export function Modal({
         }
       }
     };
-    if (openDialogs.push(onKey) === 1) {
+    const entry: OpenDialog = { onKey, panel: panelRef };
+    if (openDialogs.push(entry) === 1) {
       document.addEventListener("keydown", onDialogKey);
       document.body.style.overflow = "hidden";
     }
     return () => {
-      openDialogs.splice(openDialogs.indexOf(onKey), 1);
+      openDialogs.splice(openDialogs.indexOf(entry), 1);
       if (openDialogs.length) return;
       document.removeEventListener("keydown", onDialogKey);
       document.body.style.overflow = "";
@@ -165,9 +175,11 @@ export function Modal({
   // Move focus into the dialog on open (unless a consumer's autoFocus
   // already landed it there). `asSheet` matters: on phones the desktop panel
   // mounts first and is swapped for the sheet, which drops focus and label.
+  const shownPanel = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!open) return;
     const panel = panelRef.current;
+    shownPanel.current = panel;
     if (panel && !panel.contains(document.activeElement)) {
       // Sheets land focus on the sheet itself (announced as the dialog, no
       // focus ring on a button the user didn't choose); Tab moves inward.
@@ -178,9 +190,18 @@ export function Modal({
     }
   }, [open, sheet, asSheet]);
 
-  // Restore focus to whatever triggered the dialog once it closes.
+  // Restore focus to whatever triggered the dialog once it closes,
+  // including when the parent simply stops rendering it while open: then the
+  // panel has left the page and taken focus with it.
   useEffect(() => {
-    if (!open) returnFocus?.focus?.();
+    if (!open) {
+      if (returnFocus) restoreFocus(returnFocus);
+      return;
+    }
+    return () => {
+      const lost = !document.activeElement || document.activeElement === document.body;
+      if (lost && !shownPanel.current?.isConnected) restoreFocus(returnFocus);
+    };
   }, [open, returnFocus]);
 
   // Label the dialog with whatever heading the content renders, so a screen
