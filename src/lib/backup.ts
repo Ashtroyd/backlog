@@ -87,6 +87,12 @@ export type ParsedBackup = {
   diaryEntries: BackupDiaryEntry[];
   episodeRatings: BackupEpisodeRating[];
   topPicks: BackupTopPick[];
+  /**
+   * The columns each file item really had, by file id. An older file lacks
+   * newer columns; `items` fills them with defaults for inserting, but a
+   * title that stays keeps its own value for any column the file lacks.
+   */
+  itemKeys: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 /** `notes` is always null: notes are written to `item_notes` instead. */
@@ -113,6 +119,8 @@ export type RestorePlan = {
   insert: ItemInsert[];
   /** Current titles the file lacks: deleted last, with everything tied to them. */
   remove: string[];
+  /** Top picks of removed titles that hold a slot a file pick needs: deleted before `topPicks`. */
+  clearTopPicks: string[];
   /** Rows the file has and the account lacks, with fresh ids. */
   sessions: WatchSessionInsert[];
   diaryEntries: DiaryInsert[];
@@ -128,6 +136,8 @@ export type UndoPlan = {
   deleteDiaryEntries: string[];
   deleteEpisodeRatings: { item_id: string; kind: string; keys: number[] }[];
   deleteTopPicks: string[];
+  /** Picks `clearTopPicks` deleted, re-added while their titles still exist (skipped if still there). */
+  reinsertClearedPicks: Record<string, unknown>[];
   putNotes: NoteInsert[];
   clearNotes: string[];
   deleteItems: string[];
@@ -398,6 +408,28 @@ function buildRow(raw: unknown, columns: Record<string, Column>, now: string) {
   return row;
 }
 
+/** The columns a raw row really has: set, and not null where the column can't be null. */
+function presentKeys(raw: unknown, columns: Record<string, Column>): Set<string> {
+  const out = new Set<string>();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  const src = raw as Record<string, unknown>;
+  for (const [key, col] of Object.entries(columns)) {
+    const v = src[key];
+    if (v !== undefined && (v !== null || nullable(col))) out.add(key);
+  }
+  return out;
+}
+
+/** The columns each raw item has, by its id; the first row with an id wins, as in `cleanItems`. */
+function itemKeysOf(raw: unknown[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const r of raw) {
+    const id = (r as { id?: unknown } | null)?.id;
+    if (isUuid(id) && !out.has(id)) out.set(id, presentKeys(r, ITEM_COLUMNS));
+  }
+  return out;
+}
+
 /** An insert-ready item (keeping the file's id for matching), or null if Postgres would refuse it. */
 export function normalizeItem(raw: unknown, now: string = new Date().toISOString()): BackupItem | null {
   const id = (raw as { id?: unknown } | null)?.id;
@@ -504,7 +536,10 @@ export function parseBackup(
     return { error: "Couldn't read that file." };
   }
   if (Array.isArray(parsed)) {
-    return { items: cleanItems(parsed, stamp), watchSessions: [], diaryEntries: [], episodeRatings: [], topPicks: [] };
+    return {
+      items: cleanItems(parsed, stamp), watchSessions: [], diaryEntries: [], episodeRatings: [], topPicks: [],
+      itemKeys: itemKeysOf(parsed),
+    };
   }
   const file = parsed as Partial<Record<keyof BackupFile, unknown>> | null;
   if (!file || typeof file !== "object" || file.format !== BACKUP_FORMAT || !Array.isArray(file.items)) {
@@ -521,6 +556,7 @@ export function parseBackup(
     diaryEntries: cleanRows(file.diary_entries, normalizeDiaryEntry, stamp),
     episodeRatings: cleanRows(file.episode_ratings, normalizeEpisodeRating, stamp),
     topPicks: cleanRows(file.top_picks, normalizeTopPick, stamp),
+    itemKeys: itemKeysOf(file.items),
   };
 }
 
@@ -582,6 +618,18 @@ function diaryPrint(d: Row): string {
 
 const ratingKey = (r: Row) => `${String(r.item_id)}|${String(r.kind)}|${Number(r.key)}`;
 
+/**
+ * A restored title's note, never dropping text: the current note stays, and
+ * the file's note is added after a blank line unless the current one already
+ * contains it. With only one of them, that one. Null when both are blank.
+ */
+export function mergeNote(current: unknown, file: unknown): string | null {
+  const mine = noteText(current);
+  const theirs = noteText(file);
+  if (!mine || !theirs) return mine ?? theirs;
+  return mine.includes(theirs) ? mine : `${mine}\n\n${theirs}`;
+}
+
 /** A temporary external id that frees a title's real one while titles swap. */
 export const parkedExternalId = (id: string) => `restoring:${id}`;
 
@@ -599,6 +647,7 @@ export const parkedExternalId = (id: string) => `restoring:${id}`;
  *
  * History, diary entries, episode ratings and top picks the file has but
  * the account lacks are added with fresh ids; current rows always win.
+ * Notes are merged so no text is lost (`mergeNote`).
  */
 export function planRestore(
   parsed: ParsedBackup,
@@ -640,26 +689,45 @@ export function planRestore(
   const removed = new Set(remove);
   const finalKeys = new Set(parsed.items.map(itemKey));
 
-  // 2. Items: park, update, insert.
+  // 2. Items: park, update, insert. A title that stays takes only the
+  // columns the file really has (an older file lacks newer ones, and their
+  // defaults must not blank what's here), never its created_at, and stays
+  // private if either the file or the account says so.
   const park: ItemPatch[] = [];
   const update: ItemPatch[] = [];
   const insert: ItemInsert[] = [];
   const parkPatch = (id: string) => ({ id, patch: { external_id: parkedExternalId(id), is_favorite: false } });
+  const has = (f: BackupItem, k: string) => parsed.itemKeys.get(f.id)?.has(k) ?? true;
+  // Sections the file names a favourite for; a title whose file row lacks the
+  // flag keeps its own only where the file names none (one per section).
+  const favourites = new Set(
+    parsed.items
+      .filter((f) => f.is_favorite && (inserted.has(idFor.get(f.id)!) || has(f, "is_favorite")))
+      .map((f) => f.media_type),
+  );
   for (const f of parsed.items) {
     const id = idFor.get(f.id)!;
-    const { id: _fileId, notes: _notes, ...values } = f;
     if (inserted.has(id)) {
       insert.push({ ...f, id, user_id: userId, notes: null });
       continue;
     }
     const c = byId.get(id)!;
-    const staysFavourite = f.is_favorite && f.media_type === c.media_type;
+    const values: Row = {};
+    for (const [k, v] of Object.entries(f)) {
+      if (k !== "id" && k !== "notes" && k !== "created_at" && has(f, k)) values[k] = v;
+    }
+    if (!has(f, "is_favorite")) {
+      const keeps = c.is_favorite === true && c.media_type === f.media_type && !favourites.has(f.media_type);
+      if (keeps) favourites.add(f.media_type);
+      values.is_favorite = keeps;
+    }
+    values.is_private = (has(f, "is_private") && f.is_private === true) || c.is_private === true;
+    const staysFavourite = values.is_favorite === true && f.media_type === c.media_type;
     const parked = itemKey(c) !== itemKey(f) || (c.is_favorite === true && !staysFavourite);
     if (parked) park.push(parkPatch(id));
     const was = buildRow(c, ITEM_COLUMNS, stamp) ?? {};
     const patch: Row = {};
     for (const [k, v] of Object.entries(values)) {
-      if (k === "notes") continue;
       if (parked && (k === "external_id" || k === "is_favorite")) patch[k] = v;
       else if (JSON.stringify(was[k]) !== JSON.stringify(v)) patch[k] = v;
     }
@@ -728,18 +796,26 @@ export function planRestore(
     pickIds.add(p.id);
     topPicks.push({ ...p, id: newId(), item_id, user_id: userId });
   }
+  // Those removed titles' picks are only deleted last, so any that hold a
+  // slot or title a new pick needs are cleared first (undo puts them back).
+  const wanted = new Set(topPicks.flatMap((p) => [`s|${p.month}|${p.position}`, `i|${p.month}|${p.item_id}`]));
+  const clearTopPicks = (current.topPicks as Row[])
+    .filter((p) => !live(p) && (
+      wanted.has(`s|${String(p.month)}|${Number(p.position)}`) || wanted.has(`i|${String(p.month)}|${String(p.item_id)}`)
+    ))
+    .map((p) => String(p.id));
 
-  // 4. Notes: the file's note wins, else the current one stays (no write).
+  // 4. Notes: never drop text (see mergeNote). Unchanged notes aren't written.
   const notes: NoteWrite[] = [];
   for (const f of parsed.items) {
     const item_id = idFor.get(f.id)!;
-    const text = noteText(f.notes);
     const previous = inserted.has(item_id) ? null : noteText(current.notes.get(item_id));
+    const text = mergeNote(previous, f.notes);
     if (text && text !== previous) notes.push({ item_id, user_id: userId, notes: text, previous });
   }
 
   return {
-    idFor, park, update, insert, remove,
+    idFor, park, update, insert, remove, clearTopPicks,
     sessions, diaryEntries, episodeRatings, topPicks, notes,
     kept: claimed.size,
   };
@@ -781,6 +857,7 @@ export function planUndo(plan: RestorePlan, current: CurrentLibrary, userId: str
     deleteDiaryEntries: plan.diaryEntries.map((d) => d.id),
     deleteEpisodeRatings: [...ratingGroups.values()],
     deleteTopPicks: plan.topPicks.map((p) => p.id),
+    reinsertClearedPicks: (current.topPicks as Row[]).filter((p) => plan.clearTopPicks.includes(String(p.id))),
     putNotes: keptNotes.flatMap((n) => (n.previous ? [{ item_id: n.item_id, user_id: userId, notes: n.previous }] : [])),
     clearNotes: keptNotes.filter((n) => !n.previous).map((n) => n.item_id),
     deleteItems: plan.insert.map((i) => i.id),

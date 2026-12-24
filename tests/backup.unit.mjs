@@ -534,6 +534,85 @@ test("undo puts every title back as it was, without breaking a unique key on the
   assert.equal(undoRemoving.reinsertItems[0].notes, null);
 });
 
+test("an older file never blanks or resets what a kept title has; new titles still get defaults", () => {
+  const full = {
+    ...series, status: "completed", is_favorite: true, is_private: false, progress: 12, hours_played: 40.5,
+    current_thoughts: "Slow start.", pinned_at: "2026-12-01T00:00:00+00:00", live_service: true,
+    created_at: "2024-01-01T00:00:00+00:00", updated_at: "2026-12-20T00:00:00+00:00",
+  };
+  // A v1 file and a v2 file, each with only the oldest columns.
+  const old = { id: S1, title: "Show", media_type: "series", external_id: "tv:1", status: "completed", rating: 4 };
+  const fresh = { id: A, title: "New", media_type: "movie", external_id: "tt9", status: "backlog" };
+  for (const text of [JSON.stringify([old, fresh]), v2([old, fresh])]) {
+    const plan = planRestore(parseBackup(text, NOW), lib([full]), "me", seqId, NOW);
+    assert.deepEqual(plan.update, [{ id: S1, patch: { rating: 4 } }], "only the column the file has and that differs");
+    assert.deepEqual(plan.park, [], "the favourite stays put");
+    assert.equal(plan.insert[0].created_at, STAMP, "an insert still gets every column");
+    assert.equal(plan.insert[0].is_private, false);
+  }
+  // Even a full file never moves created_at.
+  const plan = planRestore(parseBackup(v2([{ ...strip(full), created_at: "2020-01-01T00:00:00Z" }]), NOW), lib([full]), "me", seqId, NOW);
+  assert.deepEqual(plan.update, []);
+});
+
+test("a title missing the favourite flag keeps it only if the file names no favourite in that section", () => {
+  const mine = { ...series, is_favorite: true };
+  const other = { ...series, id: B, external_id: "tv:2", is_favorite: false };
+  const parsed = parseBackup(v2([
+    { id: S1, title: "Show", media_type: "series", external_id: "tv:1", status: "backlog" },
+    { ...strip(other), is_favorite: true },
+  ]), NOW);
+  const plan = planRestore(parsed, lib([mine, other]), "me", seqId, NOW);
+  const db = table(lib([mine, other]).items);
+  applyItems(plan, db);
+  assert.deepEqual([...db.rows.values()].map((r) => [r.id, !!r.is_favorite]), [[S1, false], [B, true]]);
+});
+
+test("must be refused: restoring a file never makes a private title public", () => {
+  const hidden = { ...series, is_private: true };
+  const hiddenToo = { ...game, is_private: true };
+  const parsed = parseBackup(v2([
+    { ...strip(hidden), is_private: false },
+    { id: G1, title: "Game", media_type: "game", external_id: "620", status: "backlog" }, // no is_private key
+    { ...strip(series), id: A, external_id: "tv:2", is_private: true },
+  ]), NOW);
+  const current = lib([hidden, hiddenToo, { ...series, id: A, external_id: "tv:2", is_private: false }]);
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  assert.ok(plan.update.every((u) => u.patch.is_private !== false), "never unhidden");
+  assert.deepEqual(plan.update, [{ id: A, patch: { is_private: true } }], "the file can still hide one");
+});
+
+test("a removed title's pick that holds a slot or title the file needs is cleared before the picks go in, and undo re-adds it", () => {
+  const leaving = { ...game, id: C, external_id: "999" };
+  const slotHolder = topPick(E, C, "2026-11", 2);
+  const elsewhere = topPick(W0, C, "2026-09", 4);
+  const current = lib([series, game, leaving], { topPicks: [slotHolder, elsewhere] });
+  const parsed = parseBackup(v2([strip(series), strip(game)], [], { top_picks: [strip(topPick(OK, G1, "2026-11", 2))] }), NOW);
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  assert.deepEqual(plan.remove, [C]);
+  assert.deepEqual(plan.clearTopPicks, [E], "only the conflicting pick, and only of a removed title");
+
+  // A stand-in top_picks table with both unique keys, written in importBacklog's order.
+  const picks = new Map(current.topPicks.map((p) => [p.id, { ...p }]));
+  const insertPicks = (rows, skipExisting = false) => {
+    for (const r of rows) {
+      if (skipExisting && picks.has(r.id)) continue;
+      for (const p of picks.values()) {
+        assert.ok(!(p.month === r.month && (p.position === r.position || p.item_id === r.item_id)), `pick ${r.id} collides`);
+      }
+      picks.set(r.id, { ...r });
+    }
+  };
+  for (const id of plan.clearTopPicks) picks.delete(id);
+  insertPicks(plan.topPicks);
+  // Then a later step fails, before removed titles are deleted: undo.
+  const undo = planUndo(plan, current, "me");
+  for (const id of undo.deleteTopPicks) picks.delete(id);
+  insertPicks(undo.reinsertClearedPicks, true);
+  assert.deepEqual([...picks.keys()].sort(), [E, W0].sort(), "the account's picks are exactly as they were");
+  assert.deepEqual(undo.reinsertChildren.topPicks.map((p) => p.id).sort(), [E, W0].sort(), "and after removal they come back with the title");
+});
+
 /* ---------- private notes ---------- */
 
 test("export puts each title's note on its item, from item_notes, never items.notes", () => {
@@ -547,20 +626,28 @@ test("export puts each title's note on its item, from item_notes, never items.no
   assert.ok(backup.items.every((i) => !("notes_loaded" in i) && !("user_id" in i)));
 });
 
-test("the file's note wins and remembers the one it replaces; same text writes nothing", () => {
+test("notes never lose text: the current note stays and a different file note is added after it", () => {
   const parsed = parseBackup(v2([
     { ...strip(series), notes: "  Watch with Sam.  " },
     { ...strip(game), notes: "Same." },
     { ...strip(series), id: A, external_id: "tv:2", notes: "Brand new." },
+    { ...strip(series), id: B, external_id: "tv:3", notes: "Part" },
+    { ...strip(series), id: C, external_id: "tv:4", notes: "From the file." },
   ]), NOW);
-  const current = lib([series, game], { notes: new Map([[S1, "Older text."], [G1, "Same."]]) });
+  const current = lib([series, game, { ...series, id: B, external_id: "tv:3" }, { ...series, id: C, external_id: "tv:4" }], {
+    notes: new Map([[S1, "Newer text written since."], [G1, "Same."], [B, "Part of a longer note."]]),
+  });
   const plan = planRestore(parsed, current, "me", seqId, NOW);
   const added = plan.insert[0].id;
   assert.ok(plan.insert.every((i) => i.notes === null), "items.notes is always sent as null");
   assert.deepEqual(plan.notes, [
-    { item_id: S1, user_id: "me", notes: "Watch with Sam.", previous: "Older text." },
+    { item_id: S1, user_id: "me", notes: "Newer text written since.\n\nWatch with Sam.", previous: "Newer text written since." },
     { item_id: added, user_id: "me", notes: "Brand new.", previous: null },
-  ]);
+    { item_id: C, user_id: "me", notes: "From the file.", previous: null },
+  ], "same text and a file note already inside the current one write nothing");
+  const undo = planUndo(plan, current, "me");
+  assert.deepEqual(undo.putNotes, [{ item_id: S1, user_id: "me", notes: "Newer text written since." }], "undo puts back the exact note");
+  assert.deepEqual(undo.clearNotes, [C]);
 });
 
 test("a title the file has no note for keeps its current note", () => {

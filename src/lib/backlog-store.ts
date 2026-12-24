@@ -879,6 +879,8 @@ async function runUndo(undo: UndoPlan, userId: string, reachedRemove: boolean): 
   await step(() => deleteIds("episode_watch_sessions", undo.deleteSessions, userId));
   await step(() => deleteIds("diary_entries", undo.deleteDiaryEntries, userId));
   await step(() => deleteIds("top_picks", undo.deleteTopPicks, userId));
+  // Once removed titles are deleted, their picks come back with reinsertChildren instead.
+  if (!reachedRemove) await step(() => insertAll("top_picks", undo.reinsertClearedPicks, { onConflict: "id" }));
   for (const { item_id, kind, keys } of undo.deleteEpisodeRatings) {
     await step(async () => {
       const { error } = await supabase.from("episode_ratings").delete()
@@ -937,6 +939,7 @@ export async function importBacklog(
     (await insertAll("episode_watch_sessions", plan.sessions)) ??
     (await insertAll("diary_entries", plan.diaryEntries)) ??
     (await insertAll("episode_ratings", plan.episodeRatings)) ??
+    (await deleteIds("top_picks", plan.clearTopPicks, userId)) ??
     (await insertAll("top_picks", plan.topPicks)) ??
     (await upsertNotes(plan.notes.map(({ previous: _previous, ...row }) => row))) ??
     ((reachedRemove = true), await deleteIds("items", plan.remove, userId));
