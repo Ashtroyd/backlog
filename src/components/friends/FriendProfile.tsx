@@ -15,15 +15,20 @@ import {
   type FriendView,
 } from "@/lib/social";
 import type { BacklogItem } from "@/lib/types";
-import { SpinnerIcon, UserPlusIcon } from "@/components/icons";
+import { UserPlusIcon } from "@/components/icons";
+import { SectionHeading } from "@/components/ui/List";
+import { EmptyState } from "@/components/ui/Feedback";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { FriendLibrary } from "./FriendLibrary";
 import { TasteMatchCard } from "./TasteMatchCard";
-import { ProfileHero } from "./ProfileHero";
+import { ProfileHero, ProfileHeroShape } from "./ProfileHero";
 import { FavouritesRow } from "./FavouritesRow";
 import { TopPicksMonthSection } from "./TopPicksMonthSection";
 import { PosterWall } from "./PosterWall";
 import { FriendItemModal } from "./FriendItemModal";
+import { TileShapes } from "./parts";
+
+const BACK = { label: "Friends", href: "/friends" };
 
 export default function FriendProfile({ username }: { username: string }) {
   const { session } = useAuth();
@@ -35,6 +40,8 @@ export default function FriendProfile({ username }: { username: string }) {
   const [theirItems, setTheirItems] = useState<BacklogItem[]>([]);
   const [myItems, setMyItems] = useState<BacklogItem[]>([]);
   const [theirFavorites, setTheirFavorites] = useState<BacklogItem[]>([]);
+  // False until their library has arrived, so nothing reads as empty meanwhile.
+  const [itemsReady, setItemsReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [wallItemId, setWallItemId] = useState<string | null>(null);
 
@@ -54,15 +61,19 @@ export default function FriendProfile({ username }: { username: string }) {
       }
       setView(v);
       if (v.relation === "friends" || v.relation === "self") {
-        const [theirs, mine, favs] = await Promise.all([
-          fetchUserItems(v.profile.id),
-          v.relation === "friends" ? fetchUserItems(myId) : Promise.resolve([]),
-          fetchFavorites(v.profile.id),
-        ]);
-        if (!alive) return;
-        setTheirItems(theirs);
-        setMyItems(mine);
-        setTheirFavorites(favs);
+        try {
+          const [theirs, mine, favs] = await Promise.all([
+            fetchUserItems(v.profile.id),
+            v.relation === "friends" ? fetchUserItems(myId) : Promise.resolve([]),
+            fetchFavorites(v.profile.id),
+          ]);
+          if (!alive) return;
+          setTheirItems(theirs);
+          setMyItems(mine);
+          setTheirFavorites(favs);
+        } finally {
+          if (alive) setItemsReady(true);
+        }
       }
     })();
     return () => {
@@ -79,28 +90,21 @@ export default function FriendProfile({ username }: { username: string }) {
     [myItems, theirItems],
   );
 
-  if (view === null) {
-    return (
-      <div className="flex justify-center pt-24">
-        <SpinnerIcon className="h-6 w-6 animate-spin text-muted" />
-      </div>
-    );
-  }
+  if (view === null) return <ProfileHeroShape username={username} back={BACK} />;
 
   if (view === "missing") {
     return (
-      <div className="pt-24 text-center">
-        <h1 className="font-display text-2xl font-bold text-ink">No such handle</h1>
-        <p className="mt-2 text-sm text-muted">
-          There&apos;s no one here with the handle @{username}.
-        </p>
-        <Link
-          href="/friends"
-          className="mt-6 inline-block rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white hover:bg-accent-fill-hover"
-        >
-          Back to friends
-        </Link>
-      </div>
+      <EmptyState
+        as="h1"
+        title="No such handle"
+        action={
+          <Link href="/friends" className="btn">
+            Back to friends
+          </Link>
+        }
+      >
+        There&apos;s no one here with the handle @{username}.
+      </EmptyState>
     );
   }
 
@@ -115,27 +119,20 @@ export default function FriendProfile({ username }: { username: string }) {
   }
 
   return (
-    <div className="pt-12">
-      <Link
-        href="/friends"
-        className="text-sm text-muted transition-colors hover:text-ink"
-      >
-        ← Friends
-      </Link>
-
-      <div className="mt-4">
-        <ProfileHero
-          profile={profile}
-          actions={
-            <>
+    <div>
+      <ProfileHero
+        profile={profile}
+        back={BACK}
+        actions={
+          <>
               {relation === "none" && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => act(() => sendFriendRequest(myId!, profile.id))}
-                  className="flex items-center gap-1.5 rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-60"
+                  className="btn btn-prominent"
                 >
-                  <UserPlusIcon className="h-4 w-4" /> Add friend
+                  <UserPlusIcon aria-hidden className="h-[1.125rem] w-[1.125rem]" /> Add friend
                 </button>
               )}
               {relation === "outgoing" && (
@@ -143,7 +140,7 @@ export default function FriendProfile({ username }: { username: string }) {
                   type="button"
                   disabled={busy}
                   onClick={() => act(() => removeFriendship(friendshipId!))}
-                  className="rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition-colors hover:bg-ivory hover:text-ink disabled:opacity-60"
+                  className="btn"
                 >
                   Requested · Cancel
                 </button>
@@ -153,7 +150,7 @@ export default function FriendProfile({ username }: { username: string }) {
                   type="button"
                   disabled={busy}
                   onClick={() => act(() => acceptRequest(friendshipId!))}
-                  className="rounded-full bg-accent-fill px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-60"
+                  className="btn btn-prominent"
                 >
                   Accept request
                 </button>
@@ -172,7 +169,7 @@ export default function FriendProfile({ username }: { username: string }) {
                     });
                     if (ok) act(() => removeFriendship(friendshipId!));
                   }}
-                  className="rounded-full border border-line px-4 py-2 text-sm font-medium text-body transition-colors hover:bg-ivory disabled:opacity-60"
+                  className="btn"
                 >
                   Friends ✓
                 </button>
@@ -181,45 +178,47 @@ export default function FriendProfile({ username }: { username: string }) {
                 <button
                   type="button"
                   onClick={() => router.push("/profile")}
-                  className="rounded-full border border-line px-4 py-2 text-sm font-medium text-body transition-colors hover:bg-ivory"
+                  className="btn"
                 >
                   Edit profile
                 </button>
               )}
-            </>
-          }
-        />
-      </div>
+          </>
+        }
+      />
 
-      {(relation === "friends" || relation === "self") && (
-        <div className="mt-10 space-y-10">
-          {theirFavorites.length > 0 && (
-            <section>
-              <h2 className="mb-4 font-display text-xl font-bold text-ink">
-                Favourites
-              </h2>
-              <FavouritesRow favorites={theirFavorites} />
-            </section>
-          )}
-          <PosterWall
-            items={theirItems}
-            heading={relation === "self" ? "Your wall" : `${profile.display_name}'s wall`}
-            onOpen={(item) => setWallItemId(item.id)}
-          />
-          <TopPicksMonthSection
-            userId={profile.id}
-            friend={relation === "friends" ? { profile, myItemsByKey } : undefined}
-          />
-          {relation === "friends" && (
-            <TasteMatchCard match={taste} friendName={profile.display_name} />
-          )}
-          <FriendLibrary
-            items={theirItems}
-            profile={profile}
-            myItemsByKey={relation === "friends" ? myItemsByKey : new Map()}
-          />
-        </div>
-      )}
+      {(relation === "friends" || relation === "self") &&
+        (itemsReady ? (
+          <div className="mt-7 space-y-7 lg:mt-8 lg:space-y-9">
+            {relation === "friends" && (
+              <TasteMatchCard match={taste} friendName={profile.display_name} />
+            )}
+            {theirFavorites.length > 0 && (
+              <section>
+                <SectionHeading>Favourites</SectionHeading>
+                <FavouritesRow favorites={theirFavorites} />
+              </section>
+            )}
+            <TopPicksMonthSection
+              userId={profile.id}
+              friend={relation === "friends" ? { profile, myItemsByKey } : undefined}
+            />
+            <PosterWall
+              items={theirItems}
+              heading={relation === "self" ? "Your wall" : `${profile.display_name}'s wall`}
+              onOpen={(item) => setWallItemId(item.id)}
+            />
+            <FriendLibrary
+              items={theirItems}
+              profile={profile}
+              myItemsByKey={relation === "friends" ? myItemsByKey : new Map()}
+            />
+          </div>
+        ) : (
+          <div className="mt-8">
+            <TileShapes count={6} />
+          </div>
+        ))}
 
       <FriendItemModal
         item={wallItem}
@@ -233,15 +232,13 @@ export default function FriendProfile({ username }: { username: string }) {
       />
 
       {(relation === "none" || relation === "outgoing" || relation === "incoming") && (
-        <div className="mt-8 rounded-2xl border border-line bg-surface p-8 text-center">
-          <p className="text-sm leading-relaxed text-muted">
+          <p className="type-secondary mx-auto mt-8 max-w-sm text-pretty text-center lg:mx-0 lg:text-left">
             {relation === "incoming"
               ? `${profile.display_name} sent you a friend request. Accept it to see their backlog and ratings.`
               : relation === "outgoing"
                 ? `Waiting for ${profile.display_name} to accept your request. Once they do, you'll see their backlog here.`
                 : `Become friends with ${profile.display_name} to see their backlog, ratings and reviews.`}
           </p>
-        </div>
       )}
     </div>
   );

@@ -6,16 +6,28 @@ import { AnimatePresence, motion } from "motion/react";
 import { openCommandPalette } from "@/lib/command-palette-bus";
 import { activeTab, useLibraryHref, type TabKey } from "@/lib/last-section";
 import { useUnread } from "@/lib/nav-context";
-import { LibraryIcon, SearchIcon, UpNextIcon, UsersIcon } from "./icons";
+import {
+  LibraryFilledIcon,
+  LibraryIcon,
+  SearchIcon,
+  UpNextFilledIcon,
+  UpNextIcon,
+  UsersFilledIcon,
+  UsersIcon,
+} from "./icons";
 
 type Rect = { left: number; width: number };
 
 /**
- * Mobile-only floating glass capsule tab bar — Up Next, Library, Friends —
+ * Phone and tablet floating glass capsule tab bar — Up Next, Library, Friends —
  * with Search as its own glass circle beside it, as in iOS 26. Supports iOS-style
  * press-and-hold-and-drag: touch down anywhere on the bar and a glass
  * pill tracks your finger, snapping between tabs, and lifts to navigate
  * wherever it lands — a normal tap still navigates instantly.
+ *
+ * Like Apple's, it doesn't grow with the reader's text size: every rem size is
+ * capped at its normal pixel size, or the labels would run into each other.
+ * AppSkeleton draws the same shapes.
  */
 export function BottomNav() {
   const pathname = usePathname();
@@ -23,10 +35,10 @@ export function BottomNav() {
   const libraryHref = useLibraryHref();
   const unread = useUnread();
   const current = activeTab(pathname);
-  const ITEMS: { key: TabKey; href: string; label: string; Icon: typeof UpNextIcon; badge?: number }[] = [
-    { key: "upnext", href: "/", label: "Up Next", Icon: UpNextIcon },
-    { key: "library", href: libraryHref, label: "Library", Icon: LibraryIcon },
-    { key: "friends", href: "/friends", label: "Friends", Icon: UsersIcon, badge: unread },
+  const ITEMS: { key: TabKey; href: string; label: string; Icon: typeof UpNextIcon; Filled: typeof UpNextIcon; badge?: number }[] = [
+    { key: "upnext", href: "/", label: "Up Next", Icon: UpNextIcon, Filled: UpNextFilledIcon },
+    { key: "library", href: libraryHref, label: "Library", Icon: LibraryIcon, Filled: LibraryFilledIcon },
+    { key: "friends", href: "/friends", label: "Friends", Icon: UsersIcon, Filled: UsersFilledIcon, badge: unread },
   ];
   const isActive = (href: string) =>
     ITEMS.find((i) => i.href === href)?.key === current;
@@ -98,12 +110,12 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-4 z-30 mx-auto flex max-w-sm items-center gap-2.5 sm:hidden"
-      style={{ bottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
+      className="fixed inset-x-[min(1rem,16px)] z-30 mx-auto flex max-w-[min(27.5rem,440px)] items-center gap-[min(0.625rem,10px)] lg:hidden"
+      style={{ bottom: "calc(min(0.75rem, 12px) + env(safe-area-inset-bottom))" }}
     >
       <div
         ref={containerRef}
-        className="relative flex flex-1 touch-none items-stretch justify-around rounded-full border border-line/70 bg-surface/75 px-1.5 py-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150"
+        className="glass relative grid min-h-[min(3.875rem,62px)] flex-1 touch-none grid-cols-3 rounded-full p-[min(0.25rem,4px)]"
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
@@ -111,7 +123,7 @@ export function BottomNav() {
         <AnimatePresence>
           {dragRect && (
             <motion.div
-              className="pointer-events-none absolute inset-y-1.5 rounded-full bg-ivory/85 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5),0_2px_10px_rgba(0,0,0,0.18)] backdrop-blur-md"
+              className="pointer-events-none absolute inset-y-[min(0.25rem,4px)] rounded-full bg-fill"
               initial={{ opacity: 0, left: dragRect.left, width: dragRect.width }}
               animate={{ opacity: 1, left: dragRect.left, width: dragRect.width }}
               exit={{ opacity: 0, transition: { duration: 0.15 } }}
@@ -120,46 +132,48 @@ export function BottomNav() {
           )}
         </AnimatePresence>
 
-        {ITEMS.map(({ href, label, Icon, badge }) => (
+        {ITEMS.map(({ href, label, Icon, Filled, badge }) => {
+          const lit = (dragHref ?? (isActive(href) ? href : null)) === href;
+          return (
           <a
             key={href}
             ref={(el) => {
               if (el) itemRefs.current.set(href, el);
             }}
             href={href}
-            aria-label={badge ? `${label}, ${badge} unread` : label}
-            aria-current={isActive(href) ? "page" : undefined}
+            aria-label={badge ? `${label} ${badge > 9 ? "9+" : badge} unread` : label}
+            aria-current={isActive(href) ? (pathname === href ? "page" : "true") : undefined}
             onPointerDown={(e) => handlePointerDown(e, href)}
             onClick={(e) => {
               e.preventDefault();
               if (href !== pathname) router.push(href);
             }}
-            className={`relative z-10 flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-2 text-caption2 font-medium transition-colors ${
-              (dragHref ?? (isActive(href) ? href : null)) === href
-                ? "text-accent"
-                : "text-muted"
+            className={`relative z-10 flex flex-col items-center justify-center gap-[min(0.125rem,2px)] rounded-full text-[min(0.6875rem,11px)] font-semibold leading-[1.1875] tracking-normal text-ink transition-colors active:bg-fill ${
+              lit && !dragRect ? "bg-fill forced-colors:outline" : ""
             }`}
           >
-            <span className="relative">
-              <Icon className="h-[22px] w-[22px]" />
+            {/* First in the markup, and with a space, so the visible text reads "Friends 1" like the name. */}
+            <span>{label}</span>{" "}
+            <span className="relative -order-1">
+              {lit ? <Filled className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)] text-accent-icon" /> : <Icon className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)]" />}
               {!!badge && (
-                <span className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-fill px-1 text-caption2 font-semibold leading-none text-white">
+                <span className="badge absolute -right-[min(0.5rem,8px)] -top-[min(0.25rem,4px)] h-[min(1rem,16px)] min-w-[min(1rem,16px)] px-[min(0.25rem,4px)] text-[min(0.6875rem,11px)]">
                   {badge > 9 ? "9+" : badge}
                 </span>
               )}
             </span>
-            {label}
           </a>
-        ))}
+          );
+        })}
       </div>
 
       <button
         type="button"
         aria-label="Search"
         onClick={() => openCommandPalette()}
-        className="flex h-[3.75rem] w-[3.75rem] shrink-0 items-center justify-center rounded-full border border-line/70 bg-surface/75 text-ink shadow-[0_16px_40px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150"
+        className="glass flex h-[min(3.875rem,62px)] w-[min(3.875rem,62px)] shrink-0 items-center justify-center rounded-full text-ink transition-transform active:scale-[0.98]"
       >
-        <SearchIcon className="h-[22px] w-[22px]" />
+        <SearchIcon className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)]" />
       </button>
     </nav>
   );

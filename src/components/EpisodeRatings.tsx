@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/backlog-store";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast-bus";
@@ -17,7 +17,8 @@ import {
 } from "@/lib/episode-ratings";
 import type { BacklogItem } from "@/lib/types";
 import { StarRating } from "./StarRating";
-import { PencilIcon } from "./icons";
+import { ChevronRightIcon, PencilIcon } from "./icons";
+import { ListGroup } from "./ui/List";
 
 type Change = { rating?: number | null; note?: string | null };
 
@@ -35,7 +36,7 @@ function NoteEditor({
 }) {
   const [text, setText] = useState(initial);
   return (
-    <div className="mt-2">
+    <div className="form-text">
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -44,15 +45,11 @@ function NoteEditor({
         autoFocus
         aria-label={label}
         placeholder="What stood out?"
-        className="block w-full resize-none rounded-lg bg-surface px-3 py-2 text-subhead text-ink outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent/30"
+        className="form-area min-h-0 pl-8"
       />
-      <div className="mt-1 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="min-h-11 px-3 text-subhead text-muted">Cancel</button>
-        <button
-          type="button"
-          onClick={() => onSave(text.trim() ? text.trim() : null)}
-          className="min-h-11 px-3 text-subhead font-semibold text-accent"
-        >
+      <div className="flex justify-end gap-2 px-4 pb-3 pt-2">
+        <button type="button" onClick={onCancel} className="btn">Cancel</button>
+        <button type="button" onClick={() => onSave(text.trim() ? text.trim() : null)} className="btn text-accent">
           Save
         </button>
       </div>
@@ -80,28 +77,24 @@ function RatingRow({
   onCancel: () => void;
 }) {
   return (
-    <li className="py-2">
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-subhead text-ink">
-            <span className="tabular-nums">{label}</span>
-            {title && <span className="text-muted"> · {title}</span>}
-          </p>
-        </div>
-        <StarRating value={row?.rating ?? null} onChange={onRate} size={18} label={`Rating for ${label}`} />
+    <li>
+      <div className="list-row min-h-15 gap-1 py-1 pl-8 pr-2 [--inset:2rem] lg:min-h-12">
+        <p className="line-clamp-2 min-w-0 flex-1">
+          <span className="tabular-nums">{label}</span>
+          {title && <span className="text-muted"> · {title}</span>}
+        </p>
+        <StarRating value={row?.rating ?? null} onChange={onRate} size={20} label={`Rating for ${label}`} />
         <button
           type="button"
           onClick={onEdit}
           aria-label={row?.note ? `Edit note for ${label}` : `Add a note for ${label}`}
           aria-expanded={editing}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-surface ${
-            row?.note ? "text-accent" : "text-muted"
-          }`}
+          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-accent-icon hover:bg-fill active:bg-fill-strong lg:h-9 lg:w-9"
         >
-          <PencilIcon className="h-4 w-4" />
+          <PencilIcon aria-hidden className="h-[1.125rem] w-[1.125rem]" />
         </button>
       </div>
-      {row?.note && !editing && <p className="mt-0.5 whitespace-pre-line pr-12 text-footnote text-body">{row.note}</p>}
+      {row?.note && !editing && <p className="type-secondary -mt-1.5 whitespace-pre-line pb-3 pl-8 pr-4 text-body">{row.note}</p>}
       {editing && (
         <NoteEditor initial={row?.note ?? ""} label={`Note for ${label}`} onSave={onNote} onCancel={onCancel} />
       )}
@@ -195,80 +188,64 @@ export function EpisodeRatings({ item }: { item: BacklogItem }) {
   const label = (e: WatchEpisode) => episodeLabel(e);
 
   return (
-    <section aria-labelledby={`ep-ratings-${item.id}`} className="mt-6 rounded-xl border border-line bg-ivory/70">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-4">
-        <div>
-          <h3 id={`ep-ratings-${item.id}`} className="text-subhead font-semibold text-ink">Episodes &amp; seasons</h3>
-          {summary && summary.rated > 0 ? (
-            <p className="mt-0.5 text-footnote text-muted">
+    <ListGroup
+      as="ul"
+      label="Episodes & seasons"
+      heading={<>Episodes &amp; seasons</>}
+      trailing="Only you can see this"
+      footnote={
+        summary && summary.rated > 0
+          ? <p>
               {summary.rated} rated · average {summary.average?.toFixed(1)}
               {summary.best && ` · favourite ${label(summary.best)}${summary.best.title ? ` “${summary.best.title}”` : ""}`}
             </p>
-          ) : (
-            <p className="mt-0.5 text-footnote text-muted">Rate the episodes you&apos;ve watched, or a whole season.</p>
-          )}
-        </div>
-        <span className="text-footnote text-muted">Only you can see this</span>
-      </div>
-
-      <div className="px-4 py-2">
-        {failed ? (
-          <p role="alert" className="py-2 text-subhead text-muted">
-            Couldn’t load your episode ratings.{" "}
-            <button type="button" onClick={() => { setFailed(false); setAttempt((n) => n + 1); }} className="min-h-11 text-accent underline">
-              Try again
-            </button>
-          </p>
-        ) : !ratings || (loading && progress > 0) ? (
-          <p role="status" className="py-2 text-subhead text-muted">Loading episodes…</p>
-        ) : progress === 0 ? (
-          <p className="py-2 text-subhead text-muted">Log an episode to start rating.</p>
-        ) : (
-          <div className="divide-y divide-line">
-            {groups.map((group) => {
-              const isOpen = openIds.has(group.id);
-              return (
-                <div key={group.id} className="py-1">
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => {
-                      const next = new Set(openIds);
-                      if (isOpen) next.delete(group.id);
-                      else next.add(group.id);
-                      setOpen(next);
-                    }}
-                    className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
-                  >
-                    <span className="text-subhead font-medium text-ink">{group.label}</span>
-                    <span className="flex items-center gap-2 text-footnote text-muted">
-                      {group.average != null && (
-                        <span className="tabular-nums">★ {group.average.toFixed(1)} · {group.rated}/{group.episodes.length}</span>
-                      )}
-                      <svg viewBox="0 0 24 24" className={`h-4 w-4 transition-transform ${isOpen ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                        <path d="m9 6 6 6-6 6" />
-                      </svg>
-                    </span>
-                  </button>
-                  {/* Rows render only while open, so a 1,000-episode show stays light. */}
-                  {isOpen && (
-                    <>
-                      {group.season != null && (
-                        <ul className="mb-1 rounded-lg bg-surface/70 px-3">
-                          {row("season", group.season, `Season ${group.season} overall`, null)}
-                        </ul>
-                      )}
-                      <ul className="pb-2">
-                        {[...group.episodes].reverse().map((e) => row("episode", e.ordinal, label(e), e.title))}
-                      </ul>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </section>
+          : <p>Rate the episodes you&rsquo;ve watched, or a whole season.</p>
+      }
+    >
+      {failed ? (
+        <li role="alert" className="list-row">
+          <span className="min-w-0 flex-1">Couldn’t load your episode ratings.</span>{" "}
+          <button type="button" onClick={() => { setFailed(false); setAttempt((n) => n + 1); }} className="btn-plain">
+            Try again
+          </button>
+        </li>
+      ) : !ratings || (loading && progress > 0) ? (
+        <li role="status" className="list-row text-muted">Loading episodes…</li>
+      ) : progress === 0 ? (
+        <li className="list-row type-secondary py-3">Log an episode to start rating.</li>
+      ) : (
+        groups.map((group) => {
+          const isOpen = openIds.has(group.id);
+          return (
+            <Fragment key={group.id}>
+              <li>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => {
+                    const next = new Set(openIds);
+                    if (isOpen) next.delete(group.id);
+                    else next.add(group.id);
+                    setOpen(next);
+                  }}
+                  className="list-row"
+                >
+                  <span className="min-w-0 flex-1 font-semibold">{group.label}</span>
+                  <span className="type-footnote flex items-center gap-2">
+                    {group.average != null && (
+                      <span className="tabular-nums">★ {group.average.toFixed(1)} · {group.rated}/{group.episodes.length}</span>
+                    )}
+                    <ChevronRightIcon aria-hidden className={`-mr-1 h-4 w-4 motion-safe:transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                  </span>
+                </button>
+              </li>
+              {/* Rows render only while open, so a 1,000-episode show stays light. */}
+              {isOpen && group.season != null && row("season", group.season, `Season ${group.season} overall`, null)}
+              {isOpen && [...group.episodes].reverse().map((e) => row("episode", e.ordinal, label(e), e.title))}
+            </Fragment>
+          );
+        })
+      )}
+    </ListGroup>
   );
 }

@@ -1,81 +1,244 @@
 @import "tailwindcss";
 
+/* Inter, SIL Open Font License (fonts/OFL.txt), for devices without San Francisco.
+   No preload: Apple devices never fetch it. */
+@font-face {
+  font-family: "Backlog Inter";
+  src: url("./fonts/inter-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Backlog Inter";
+  src: url("./fonts/inter-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ------------------------------------------------------------------ tokens
+   Raw values. Components use the Tailwind names in @theme below, never these.
+   Neutral greys; the posters bring the colour; orange is the one accent. */
 :root {
+  /* The font is set here and in [data-apple] below, nowhere else. */
+  --font: "Backlog Inter", system-ui, "Segoe UI", sans-serif;
+
   color-scheme: light;
-  /* Apple-style semantic palette (light). Token names are by role:
-     paper = systemBackground, surface = raised panels, ivory = fill,
-     ink = label, body = body copy, muted = secondaryLabel,
-     line = separator, accent = tint. */
-  --paper: #ffffff;
-  --ivory: #f2f2f7;
-  --surface: #ffffff;
-  --ink: #1d1d1f;
-  --body: #3a3a3c;
-  --muted: #6e6e73;
-  --line: #e5e5ea;
-  --line-strong: #d1d1d6;
-  --accent: #c94a17;
-  --accent-hover: #b0400f;
-  --accent-soft: #fdebe2;
-  /* Filled buttons with white text (≥ 4.5:1 in both themes). */
-  --accent-fill: #c94a17;
-  --accent-fill-hover: #b0400f;
+  --page: #f2f2f7;
+  --group: #ffffff;
+  --sidebar: #f9f9fb;
+  --sheet: #f2f2f7;
+  --sheet-group: #ffffff;
+  --fill: rgb(118 118 128 / 0.12); /* fields, grey buttons, tracks */
+  --fill-strong: rgb(118 118 128 / 0.2); /* hover, pressed */
+  --fill-soft: rgb(118 118 128 / 0.08); /* quiet notices */
+  --raised: #ffffff; /* chosen segment */
+  --label: #000000;
+  --body: #2c2c2e;
+  --label-2: #636368;
+  --separator: rgb(60 60 67 / 0.18);
+  --separator-strong: rgb(60 60 67 / 0.32);
+  --accent: #c94a17; /* icons */
+  --accent-fill: #c94a17; /* behind white text */
+  --accent-press: #a93c10;
+  --accent-text: #ae3c0d; /* words: 4.5:1 on the page and on --fill */
+  --accent-text-hover: #97330a;
+  --bar: #8e8e93; /* charts */
+  --bar-strong: #1c1c1e; /* progress, the bar that matters */
   --star: #ff9500;
-  --sage: #1f7a35;
-  --sage-soft: #e3f5e8;
-  --danger: #d70015;
+  --star-empty: #d1d1d6;
+  --done: #1f7a35;
+  --switch-on: #28a745; /* 3:1 against a white group and its own knob */
+  --danger: #c40013; /* words: 4.5:1 on --fill */
+  --danger-fill: #d70015; /* behind white text, both themes */
+  --badge: #d70015;
+  --avatar: #636366;
+  --glass: rgb(255 255 255 / 0.84);
+  --glass-solid: #ffffff;
+  --glass-menu: rgb(255 255 255 / 0.94);
+  --glass-bar: rgb(242 242 247 / 0.86);
+  --sheet-glass: rgb(242 242 247 / 0.88);
+  --glass-blur: blur(22px) saturate(1.8);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  --lift-float: 0 8px 28px rgb(0 0 0 / 0.14);
+  --lift-poster: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  --scrim: rgb(0 0 0 / 0.32);
+  /* Space either side of the page: 16, 24 on tablets, 32 on desktop. */
+  --gutter: 1rem;
+}
+
+/* Set before first paint by layout.tsx. Not one stack with -apple-system first:
+   Chrome on other systems takes that name for the device's own font. */
+:root[data-apple] {
+  --font: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* True black with elevated greys, so cover art carries the colour. */
-  --paper: #000000;
-  --ivory: #2c2c2e;
-  --surface: #1c1c1e;
-  --ink: #f5f5f7;
+  --page: #000000;
+  --group: #1c1c1e;
+  --sidebar: #111113;
+  --sheet: #1c1c1e;
+  --sheet-group: #2c2c2e;
+  --fill: rgb(118 118 128 / 0.24);
+  --fill-strong: rgb(118 118 128 / 0.36);
+  --fill-soft: rgb(118 118 128 / 0.18);
+  --raised: #636366;
+  --label: #ffffff;
   --body: #e5e5ea;
-  --muted: #98989d;
-  --line: #2c2c2e;
-  --line-strong: #48484a;
-  --accent: #e5602a;
-  --accent-hover: #f07443;
-  --accent-soft: #3a1e10;
-  --accent-fill: #bf4d1c;
-  --accent-fill-hover: #a9431a;
+  --label-2: #a1a1a8;
+  --separator: rgb(84 84 88 / 0.6);
+  --separator-strong: rgb(110 110 115 / 0.8);
+  --accent: #ff6d2e;
+  --accent-fill: #c2481a;
+  --accent-text: #ff6d2e; /* 4.5:1 on a sheet group, and on --fill on a group */
+  --accent-text-hover: #ff8a55;
+  --bar: #7c7c80;
+  --bar-strong: #f2f2f7;
   --star: #ff9f0a;
-  --sage: #30d158;
-  --sage-soft: #0f2e18;
-  --danger: #ff453a;
+  --star-empty: #48484a;
+  --done: #30d158;
+  --switch-on: #2aaa48;
+  --danger: #ff6961;
+  --glass: rgb(44 44 48 / 0.86);
+  --glass-solid: #2c2c30;
+  --glass-menu: rgb(44 44 48 / 0.95);
+  --glass-bar: rgb(0 0 0 / 0.8);
+  --sheet-glass: rgb(28 28 30 / 0.88);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  --lift-float: 0 8px 28px rgb(0 0 0 / 0.5);
+  --lift-poster: 0 0 0 0.5px rgb(255 255 255 / 0.1);
+  --scrim: rgb(0 0 0 / 0.55);
+}
+
+/* Breakpoints are in rem, as Tailwind's are (sm 40rem, lg 64rem), so the two
+   change together when the browser's text is larger. */
+@media (min-width: 40rem) {
+  :root {
+    --gutter: 1.5rem;
+  }
+}
+@media (min-width: 64rem) {
+  :root {
+    --gutter: 2rem;
+  }
+}
+/* Glass goes solid when asked to, or where blur isn't supported. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass: var(--glass-solid);
+    --glass-menu: var(--glass-solid);
+    --glass-bar: var(--page);
+    --sheet-glass: var(--sheet);
+    --glass-blur: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass: var(--glass-solid);
+    --glass-menu: var(--glass-solid);
+    --glass-bar: var(--page);
+    --sheet-glass: var(--sheet);
+    --glass-blur: none;
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --label-2: #48484a;
+    --separator: rgb(60 60 67 / 0.5);
+  }
+  :root[data-theme="dark"] {
+    --label-2: #c7c7cc;
+    --separator: rgb(152 152 157 / 0.7);
+  }
+}
+
+/* Inside a sheet, groups and the "page" colour become the sheet's own. */
+.on-sheet {
+  --page: var(--sheet);
+  --group: var(--sheet-group);
+  --glass-bar: var(--sheet-glass);
+}
+/* A dark sheet's groups are lighter, so words on a hovered row need help. */
+:root[data-theme="dark"] .on-sheet {
+  --fill-soft: rgb(118 118 128 / 0.08);
+  --danger: #ff716a;
 }
 
 @theme inline {
-  --color-paper: var(--paper);
-  --color-ivory: var(--ivory);
-  --color-surface: var(--surface);
-  --color-ink: var(--ink);
-  --color-body: var(--body);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-soft: var(--accent-soft);
-  --color-accent-fill: var(--accent-fill);
-  --color-accent-fill-hover: var(--accent-fill-hover);
+  --color-page: var(--page);
+  --color-group: var(--group);
+  --color-sheet: var(--sheet);
+  --color-sheet-group: var(--sheet-group);
+  --color-sidebar: var(--sidebar);
+  --color-fill: var(--fill);
+  --color-fill-strong: var(--fill-strong);
+  --color-raised: var(--raised);
+  --color-label-2: var(--label-2);
+  --color-separator: var(--separator);
+  --color-accent-icon: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-press: var(--accent-press);
+  --color-bar: var(--bar);
+  --color-bar-strong: var(--bar-strong);
   --color-star: var(--star);
-  --color-sage: var(--sage);
-  --color-sage-soft: var(--sage-soft);
+  --color-star-empty: var(--star-empty);
+  --color-done: var(--done);
   --color-danger: var(--danger);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui,
-    "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  /* Headings: SF Pro Display on Apple devices, system UI elsewhere. */
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display",
-    system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  /* The serif survives only in the "Backlog." wordmark. */
-  --font-brand: var(--font-source-serif), Georgia, "Times New Roman", serif;
+  --color-danger-fill: var(--danger-fill);
+  --color-badge: var(--badge);
+  --color-avatar: var(--avatar);
+  --color-scrim: var(--scrim);
+  --color-accent: var(--accent);
+  /* `text-accent` is the darker orange that reads as words (4.5:1). */
+  --text-color-accent: var(--accent-text);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fill-hover: var(--accent-press);
+
+  /* Earlier names, kept so every screen follows the tokens above. */
+  --color-paper: var(--page);
+  --color-surface: var(--group);
+  --color-ivory: var(--fill);
+  --color-ink: var(--label);
+  --color-body: var(--body);
+  --color-muted: var(--label-2);
+  --color-line: var(--separator);
+  --color-line-strong: var(--separator-strong);
+  --color-accent-hover: var(--accent-text-hover);
+  --color-accent-soft: var(--fill-soft);
+  --color-sage: var(--done);
+  --color-sage-soft: var(--fill-soft);
+
+  --radius-thumb: 6px;
+  --radius-poster: 10px;
+  --radius-poster-lg: 14px;
+  --radius-field: 10px;
+  --radius-seg: 8px;
+  --radius-group: 16px;
+  --radius-menu: 14px;
+  --radius-panel: 20px;
+  --radius-sheet: 28px;
+
+  --shadow-poster: var(--lift-poster);
+  --shadow-float: var(--lift-float);
+  --shadow-thumb: 0 1px 4px rgb(0 0 0 / 0.14);
+  --shadow-panel: 0 24px 60px rgb(0 0 0 / 0.28);
+  --shadow-hero: 0 12px 32px rgb(0 0 0 / 0.22);
+
+  --font-sans: var(--font);
+  --font-display: var(--font);
+  --font-brand: var(--font);
+}
+:root {
+  /* Read by name from inline styles. */
+  --ivory: var(--fill);
+  --accent-soft: var(--fill-soft);
 }
 
-/* Apple text styles, in rem so they follow the browser's text size. */
+/* Small Apple text sizes, in rem so they follow the browser's text size. */
 @theme {
   --text-caption2: 0.6875rem;
   --text-caption2--line-height: 1.2;
@@ -85,37 +248,997 @@
   --text-subhead--line-height: 1.4;
 }
 
+/* ------------------------------------------------------------- text styles
+   Whole styles that also step down on desktop. Colour, weight and margin
+   utilities on the same element win over them. */
+@utility type-large {
+  font-size: 2.125rem;
+  line-height: 2.5625rem;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  @media (min-width: 64rem) {
+    font-size: 1.75rem;
+    line-height: 2.125rem;
+  }
+}
+@utility type-hero {
+  font-size: 4rem;
+  line-height: 4.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  @media (min-width: 64rem) {
+    font-size: 4.5rem;
+    line-height: 4.75rem;
+  }
+}
+@utility type-title {
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+@utility type-stat {
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-heading {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  @media (min-width: 64rem) {
+    font-size: 1.1875rem;
+    line-height: 1.5rem;
+  }
+}
+@utility type-body {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  @media (min-width: 64rem) {
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+  }
+}
+@utility type-secondary {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  color: var(--label-2);
+  @media (min-width: 64rem) {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+}
+@utility type-footnote {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  letter-spacing: 0;
+  color: var(--label-2);
+  @media (min-width: 64rem) {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+}
+@utility type-caption {
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* Glass: only for controls floating over content. */
+@utility glass {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--lift-float);
+}
+
 body {
-  background: var(--paper);
+  background: var(--page);
   color: var(--body);
-  font-family: var(--font-sans);
-  letter-spacing: -0.01em;
+  font-family: var(--font);
+  letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: var(--accent-soft);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+:is(input, textarea) {
+  caret-color: var(--accent);
 }
 
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Text fields: a soft glow that follows the field's rounded corners, not a
-   square outline. Bare inputs (no rounded class) sit inside a styled field
-   that shows focus-within instead, or are free text in a grouped list,
-   where the caret is the indicator — as in iOS. */
+/* ----------------------------------------------------------- shared parts
+   In the components layer, so a utility on the element still wins. */
+@layer components {
+  /* Buttons: one .btn-prominent per screen; the rest grey or plain. */
+  .btn,
+  .btn-round,
+  .btn-plain {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 0.15s, background-color 0.15s, opacity 0.15s, scale 0.15s;
+  }
+  .btn {
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    padding: 0.125rem 1.125rem;
+    border-radius: 999px;
+    text-align: center;
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+    font-weight: 600;
+    max-width: 100%; /* very large text wraps instead of widening the page */
+    background: var(--fill);
+    color: var(--label);
+  }
+  .btn-large {
+    min-height: 3.125rem;
+  }
+  .btn-prominent {
+    background: var(--accent-fill);
+    color: #fff;
+  }
+  .btn-destructive {
+    color: var(--danger);
+  }
+  .btn-round {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: var(--fill);
+    color: var(--label);
+  }
+  .btn-round > svg {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+  .btn-plain {
+    gap: 1px;
+    color: var(--accent-text);
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+  /* Words stay small; the tap area doesn't. */
+  .btn-plain::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.375rem;
+  }
+  .btn-plain.btn-destructive {
+    color: var(--danger);
+  }
+  :is(.btn, .btn-round):not(.btn-prominent):is(:hover, :active, [aria-expanded="true"]) {
+    background: var(--fill-strong);
+  }
+  .btn-prominent:is(:hover, :active) {
+    background: var(--accent-press);
+  }
+  :is(.btn, .btn-round, .btn-plain):active {
+    scale: 0.98;
+  }
+  /* A stronger colour, never a fade: the words must stay readable. */
+  .btn-plain:is(:hover, :active) {
+    color: var(--accent-text-hover);
+  }
+  .btn-plain.btn-destructive:is(:hover, :active) {
+    color: color-mix(in srgb, var(--danger) 80%, var(--label));
+  }
+  :is(.btn, .btn-round, .btn-plain):is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.4;
+    cursor: default;
+    scale: 1;
+  }
+  /* Plain grey: a faded orange turns pastel. */
+  .btn-prominent:is(:disabled, [aria-disabled="true"]) {
+    opacity: 1;
+    background: var(--fill);
+    color: var(--label-2);
+  }
+
+  /* Segmented control: see ui/Segmented and SegmentedNav. */
+  .seg {
+    display: flex;
+    flex-wrap: wrap; /* only when the words no longer fit side by side */
+    padding: 2px;
+    border-radius: var(--radius-field, 10px);
+    background: var(--fill);
+  }
+  .seg-item {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    max-width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2rem;
+    padding-inline: 0.375rem;
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    white-space: nowrap;
+    color: var(--label);
+    cursor: pointer;
+  }
+  .seg-item::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+  .seg-item:is([aria-current], [aria-checked="true"], [aria-pressed="true"]) {
+    font-weight: 600;
+  }
+  .seg-thumb {
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+    background: var(--raised);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.14);
+  }
+
+  /* Text fields. On an input, textarea or select, or on a wrapper that holds
+     an icon and a bare input. Rounded rectangles, never pills. */
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding-inline: 0.75rem;
+    border-radius: 10px;
+    background-color: var(--fill);
+    color: var(--label);
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+  }
+  textarea.field {
+    display: block;
+    padding-block: 0.6875rem;
+  }
+  .field > input {
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+    background: none;
+    outline: none;
+  }
+  .field > svg {
+    flex: none;
+    width: 1.0625rem;
+    height: 1.0625rem;
+    color: var(--label-2);
+  }
+  .field,
+  .field > input {
+    text-overflow: ellipsis;
+  }
+  :is(.field, .field > input, .value-field)::placeholder {
+    color: var(--label-2);
+    opacity: 1;
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2rem;
+    background-image: linear-gradient(45deg, transparent 50%, var(--label-2) 50%),
+      linear-gradient(-45deg, transparent 50%, var(--label-2) 50%);
+    background-size: 5px 5px;
+    background-position: right 17px center, right 12px center;
+    background-repeat: no-repeat;
+  }
+  :is(.field, .value-field):focus-visible {
+    outline: none;
+  }
+  /* Thin and grey: a thick coloured outline looks like Android's. On a touch
+     screen the caret is enough. A select has none. */
+  select.field:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--label-2);
+  }
+  @media (hover: hover) {
+    .value-field:focus-visible,
+    .field:is(:focus-visible, :focus-within) {
+      box-shadow: inset 0 0 0 2px var(--label-2);
+    }
+  }
+  /* A date or number at the end of a row, as wide as what is in it. */
+  .value-field {
+    field-sizing: content;
+    height: 2.125rem;
+    min-width: 2.75rem;
+    max-width: 100%;
+    padding-inline: 0.6875rem;
+    border-radius: 8px;
+    background-color: var(--fill);
+    color: var(--label);
+    text-align: center;
+    font-size: 1.0625rem;
+    font-variant-numeric: tabular-nums;
+  }
+  /* An empty date has no width of its own on an iPhone. */
+  input[type="date"].value-field {
+    appearance: none;
+    min-width: 7rem;
+  }
+  .value-field::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: center;
+  }
+  /* A native select shown as orange words with chevrons: see ui/PullDown. */
+  .pulldown {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    color: var(--accent-text);
+  }
+  .pulldown > select {
+    appearance: none;
+    field-sizing: content;
+    min-height: 2.75rem;
+    max-width: 100%;
+    padding-right: 1.125rem;
+    background: none;
+    text-align: right;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .pulldown > select option {
+    color: var(--label);
+    background: var(--group);
+  }
+  .pulldown > svg {
+    position: absolute;
+    right: 0;
+    width: 0.875rem;
+    height: 0.875rem;
+    pointer-events: none;
+  }
+
+  /* <input type="checkbox" class="switch"> keeps its role and label; also works
+     on a <button role="switch" aria-checked>. */
+  .switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 64px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--separator-strong);
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 39px;
+    height: 24px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.2);
+    transition: translate 0.2s;
+  }
+  .switch:is(:checked, [aria-checked="true"]) {
+    background: var(--switch-on);
+  }
+  .switch:is(:checked, [aria-checked="true"])::after {
+    translate: 21px 0;
+  }
+  .switch:disabled {
+    opacity: 0.4;
+  }
+
+  /* Grouped list: see ui/List. */
+  .list-group {
+    overflow: hidden;
+    border-radius: 16px;
+    background: var(--group);
+  }
+  .list-row {
+    --inset: 1rem; /* where the hairline above this row starts */
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.5rem 1rem;
+    text-align: left;
+    color: var(--label);
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+  }
+  .list-row-icon {
+    --inset: 3.125rem;
+  }
+  .list-row-poster {
+    --inset: 4.25rem;
+    min-height: 4.75rem;
+  }
+  .list-group > :is(.list-row, .form-row, .form-action, .form-text):not(:first-child)::before,
+  .list-group > :not(:first-child) > .list-row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: var(--inset, 1rem);
+    height: 1px;
+    transform: scaleY(0.5);
+    transform-origin: 0 0;
+    background: var(--separator);
+  }
+  :is(a, button, label).list-row {
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  :is(a, button).list-row:is(:hover, :active) {
+    background: var(--fill-soft);
+  }
+  .list-row:focus-visible {
+    outline-offset: -3px;
+    border-radius: 16px;
+  }
+
+  /* Forms are rows in a .list-group, as in Settings: label left, value right.
+     Add data-text to rows you type words in, so their values line up. */
+  .form-row,
+  .form-action {
+    position: relative;
+    display: flex;
+    align-items: center;
+    column-gap: 0.75rem;
+    width: 100%;
+    min-height: 3.25rem;
+    padding: 0.25rem 1rem;
+    text-align: left;
+    color: var(--label);
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+  }
+  .form-row {
+    flex-wrap: wrap; /* the value drops under its label at very large text */
+  }
+  .form-row > :last-child:not(:only-child, .form-value) {
+    margin-left: auto;
+  }
+  .form-row[data-text] > .form-label {
+    flex: none;
+    width: 7.5rem;
+  }
+  /* A bare text input filling the rest of the row. */
+  .form-value {
+    flex: 1 1 7rem;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 2.75rem;
+    background: none;
+    color: var(--label);
+  }
+  .form-row:not([data-text]) > .form-value {
+    text-align: right;
+  }
+  /* Long text: <div class="form-text"><textarea class="form-area"></div>. */
+  .form-text {
+    position: relative;
+  }
+  .form-area {
+    display: block;
+    width: 100%;
+    min-height: 6rem;
+    padding: 0.875rem 1rem;
+    resize: none;
+    field-sizing: content;
+    background: none;
+    color: var(--label);
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+  }
+  :is(.form-value, .form-area)::placeholder {
+    color: var(--label-2);
+    opacity: 1;
+  }
+  /* Grey and the caret show where you are typing; in long text, the caret. */
+  .form-row:has(> .form-value:focus) {
+    background: var(--fill-soft);
+  }
+  /* A row that does something; also a label round a hidden file input. */
+  .form-action {
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--accent-text);
+    transition: background-color 0.15s;
+  }
+  .form-action.btn-destructive {
+    color: var(--danger);
+  }
+  .form-action:is(:hover, :active) {
+    background: var(--fill-soft);
+  }
+  .form-action:is(:disabled, [aria-disabled="true"]) {
+    cursor: default;
+    background: none;
+    color: var(--label-2);
+  }
+  .form-action:is(:focus-visible, :has(> input:focus-visible)) {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+    border-radius: 16px;
+  }
+  .form-foot {
+    margin-top: 0.5rem;
+    padding-inline: 1rem;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    letter-spacing: 0;
+    color: var(--label-2);
+  }
+  @media (prefers-contrast: more) {
+    .form-row:has(> .form-value:focus),
+    .form-area:focus {
+      box-shadow: inset 0 0 0 2px var(--label-2);
+    }
+  }
+
+  /* A row of posters that scrolls sideways; bleeds to the screen's edges on
+     phones. Set --shelf-w to the width of one item. */
+  .shelf {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: var(--shelf-w, 8rem);
+    justify-content: start;
+    gap: 0.75rem;
+    margin-inline: calc(var(--gutter) * -1);
+    margin-block: -0.25rem;
+    padding: 0.25rem var(--gutter);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+  .shelf > * {
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+
+  /* Words to filter by; only the chosen one has a shape. See ui/WordFilter. */
+  .word-filter {
+    display: flex;
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .word-filter > button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: 2.75rem;
+    cursor: pointer;
+  }
+  .word-filter > button > span {
+    display: flex;
+    align-items: center;
+    gap: 0.3125rem;
+    min-height: 2.125rem;
+    padding-inline: 0.75rem;
+    border-radius: 999px;
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--label);
+  }
+  .word-filter > button:focus-visible {
+    outline: none;
+  }
+  .word-filter > button:focus-visible > span {
+    outline: 3px solid var(--accent);
+    outline-offset: -1px;
+  }
+  .word-filter > button:hover > span {
+    background: var(--fill-soft);
+  }
+  .word-filter > button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) > span {
+    background: var(--raised);
+    font-weight: 600;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.14);
+  }
+
+  .badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1rem;
+    height: 1rem;
+    padding-inline: 0.25rem;
+    border-radius: 0.5rem;
+    background: var(--badge);
+    color: #fff;
+    font-size: 0.6875rem;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  @media (min-width: 64rem) {
+    .btn {
+      min-height: 2rem;
+      padding-inline: 1rem;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+    }
+    .btn-large {
+      min-height: 2.5rem;
+      font-size: 0.9375rem;
+    }
+    .btn-round {
+      width: 2rem;
+      height: 2rem;
+    }
+    .btn-round > svg {
+      width: 1.125rem;
+      height: 1.125rem;
+    }
+    .btn-plain {
+      font-size: 0.8125rem;
+      line-height: 1.125rem;
+    }
+    .seg-item {
+      min-height: 1.75rem;
+    }
+    .field {
+      min-height: 2rem;
+      padding-inline: 0.625rem;
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+    }
+    textarea.field {
+      padding-block: 0.375rem;
+    }
+    .value-field {
+      height: 1.75rem;
+      font-size: 0.9375rem;
+    }
+    .pulldown > select {
+      min-height: 2rem;
+    }
+    .switch {
+      width: 54px;
+      height: 24px;
+    }
+    .switch::after {
+      width: 32px;
+      height: 20px;
+    }
+    .switch:is(:checked, [aria-checked="true"])::after {
+      translate: 18px 0;
+    }
+    .list-row {
+      min-height: 2.5rem;
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+    }
+    .form-row,
+    .form-action {
+      min-height: 2.75rem;
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+    }
+    .form-value {
+      min-height: 2.25rem;
+    }
+    .form-area {
+      min-height: 5rem;
+      padding-block: 0.75rem;
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+    }
+    .form-foot {
+      font-size: 0.75rem;
+      line-height: 1rem;
+    }
+    .list-row-icon {
+      --inset: 3rem;
+    }
+    .list-row-poster {
+      min-height: 4.75rem;
+    }
+    .shelf {
+      gap: 1.25rem;
+      margin-inline: -0.25rem 0;
+      padding-inline: 0.25rem 0;
+      scroll-padding-inline: 0.25rem;
+      scrollbar-width: thin;
+      scrollbar-color: var(--separator-strong) transparent;
+    }
+    .word-filter {
+      margin-inline: -0.375rem 0;
+      padding: 0.375rem;
+      margin-block: -0.375rem;
+    }
+    .word-filter > button {
+      min-height: 2rem;
+    }
+    .word-filter > button > span {
+      min-height: 1.75rem;
+      font-size: 0.8125rem;
+    }
+  }
+  /* A finger on a wide screen (iPad): same look, bigger tap area. */
+  @media (min-width: 64rem) and (pointer: coarse) {
+    :is(.btn, .btn-round)::after {
+      content: "";
+      position: absolute;
+      inset: -6px 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.btn, .btn-round, .btn-plain, .switch, .switch::after) {
+      transition: none;
+    }
+    :is(.btn, .btn-round, .btn-plain):active {
+      scale: 1;
+    }
+  }
+  /* Windows contrast themes drop backgrounds, so shapes need an edge. */
+  @media (forced-colors: active) {
+    .btn,
+    .btn-round,
+    .seg,
+    .field,
+    .value-field,
+    .switch,
+    .list-group,
+    .glass,
+    .badge {
+      border: 1px solid;
+    }
+    .switch::after {
+      background: ButtonText;
+    }
+    .switch:is(:checked, [aria-checked="true"]),
+    .seg-thumb,
+    .word-filter > button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) > span {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+    :is([aria-current], [aria-checked="true"], [aria-pressed="true"]).seg-item {
+      forced-color-adjust: none;
+      color: HighlightText;
+    }
+  }
+}
+
+/* Older fields style themselves: the same thin grey ring, inside their corners. Bare inputs sit inside a field that shows the ring. */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
 textarea:focus-visible,
-select:focus-visible {
+select:not(.pulldown > select):focus-visible {
   outline: none;
 }
-input[class*="rounded"]:not([type="checkbox"]):not([type="radio"]):focus-visible,
-textarea[class*="rounded"]:focus-visible,
 select[class*="rounded"]:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+  box-shadow: inset 0 0 0 2px var(--label-2);
+}
+@media (hover: hover) {
+  input[class*="rounded"]:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  textarea[class*="rounded"]:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--label-2);
+  }
+}
+
+/* ------------------------------------------------------- page bar and title
+   The phone bar (Nav) holds back, page buttons, bell and avatar. PageHeader
+   puts the large title beside or under it; once that has scrolled away the
+   bar turns to glass and shows the small title. Outside the layers so a
+   page's own spacing utilities can't pull it apart. */
+.page-bar {
+  --bar-y: 0.75rem; /* from the top of the screen to the buttons, at rest */
+  position: sticky;
+  z-index: 40;
+  top: calc(0.375rem - var(--bar-y));
+  height: calc(3.5rem + env(safe-area-inset-top));
+}
+.page-bar[data-header] {
+  height: 0; /* the page's own title sits beside the buttons */
+}
+.page-bar[data-eyebrow] {
+  --bar-y: 1.75rem;
+}
+.page-bar-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: calc(env(safe-area-inset-top) + var(--bar-y)) var(--gutter) 0.375rem;
+  pointer-events: none;
+}
+/* The glass is its own layer: on the row itself it would trap the
+   notification panel's full-screen backdrop inside the bar. */
+.page-bar-glass {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: var(--glass-bar);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 0.5px 0 var(--separator);
+}
+.page-bar-row > :not(.page-bar-glass) {
+  position: relative;
+}
+.page-bar-row :is(a, button),
+.page-bar-row [data-glass],
+.page-bar[data-glass] .page-bar-row {
+  pointer-events: auto;
+}
+.page-bar-title {
+  opacity: 0;
+  translate: 0 0.375rem;
+}
+.page-bar[data-glass] .page-bar-glass,
+.page-bar[data-compact] .page-bar-title {
+  opacity: 1;
+  translate: 0 0;
+}
+.page-header {
+  padding-top: calc(env(safe-area-inset-top) + 0.75rem);
+}
+.page-header h1 {
+  text-wrap: balance;
+}
+.page-header:not([data-below]) :is(.page-eyebrow, h1) {
+  padding-right: calc(var(--bar-trailing, 6rem) + 0.5rem);
+}
+.page-header[data-below] {
+  padding-top: calc(env(safe-area-inset-top) + 4rem);
+}
+@media (min-width: 64rem) {
+  .page-header,
+  .page-header[data-below] {
+    padding-top: 1.5rem;
+  }
+  .page-header:not([data-below]) :is(.page-eyebrow, h1) {
+    padding-right: 0;
+  }
+  .page-header[data-toolbar] {
+    position: sticky;
+    z-index: 30;
+    top: 0;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 1rem var(--gutter) 0.5rem;
+  }
+  .page-header[data-toolbar]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0;
+    background: var(--glass-bar);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: 0 0.5px 0 var(--separator);
+  }
+  html[data-scrolled] .page-header[data-toolbar]::before {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page-bar-glass,
+  .page-bar-title,
+  .page-header[data-toolbar]::before {
+    transition: opacity 0.2s, translate 0.2s;
+  }
+}
+
+/* A sheet's own bar: see ui/SheetBar. Clear until content scrolls under it. */
+.sheet-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 0.375rem;
+}
+.sheet-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  background: var(--glass-bar);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 0.5px 0 var(--separator);
+}
+[data-scrolled] > * > .sheet-bar:not([data-floating])::before,
+[data-scrolled] > .sheet-bar:not([data-floating])::before {
+  opacity: 1;
+}
+/* Floating: just buttons over a poster, which turn to glass once it moves.
+   When the title has scrolled off, the bar itself fades in with it. */
+.sheet-bar[data-floating] {
+  --bar-y: 0.75rem;
+  height: 0;
+  padding-block: 0;
+  pointer-events: none;
+}
+.sheet-bar[data-floating]::before {
+  inset-block-end: auto;
+  height: var(--bar-h, 3.875rem);
+}
+.sheet-bar[data-floating] > * {
+  align-self: start;
+  margin-top: var(--bar-y);
+}
+.sheet-bar-title {
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  opacity: 0;
+  translate: 0 0.375rem;
+}
+.sheet-bar[data-compact]::before,
+.sheet-bar[data-compact] .sheet-bar-title {
+  opacity: 1;
+  translate: 0 0;
+}
+.sheet-bar[data-floating] :is(a, button) {
+  pointer-events: auto;
+}
+[data-scrolled] > .sheet-bar[data-floating]:not([data-compact]) .btn-round,
+[data-scrolled] > * > .sheet-bar[data-floating]:not([data-compact]) .btn-round {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), 0 2px 10px rgb(0 0 0 / 0.12);
+}
+@media (min-width: 64rem) {
+  .sheet-bar {
+    padding-top: 1rem;
+  }
+  .sheet-bar[data-floating] {
+    --bar-y: 1rem;
+    --bar-h: 3.375rem;
+  }
+  .sheet-bar-title {
+    height: 2rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-bar[data-floating]::before,
+  .sheet-bar-title {
+    transition: opacity 0.2s, translate 0.2s;
+  }
 }
 
 /* Dialogs take focus themselves on open (so screen readers announce them);
@@ -128,7 +1251,7 @@ select[class*="rounded"]:focus-visible {
    trackpad/touch), just not the OS's default thick, square-edged one. */
 .shelf-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-color: var(--separator-strong) transparent;
 }
 .shelf-scrollbar::-webkit-scrollbar {
   height: 6px;
@@ -137,11 +1260,11 @@ select[class*="rounded"]:focus-visible {
   background: transparent;
 }
 .shelf-scrollbar::-webkit-scrollbar-thumb {
-  background-color: var(--line-strong);
+  background-color: var(--separator-strong);
   border-radius: 9999px;
 }
 .shelf-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: var(--muted);
+  background-color: var(--label-2);
 }
 
 /* Cold start: before JavaScript runs, the server-rendered boot screen holds
@@ -158,20 +1281,15 @@ html[data-session] .boot-signed-out {
 }
 
 /* WCAG 2.4.11 Focus Not Obscured: when keyboard focus or an in-page link
-   scrolls something into view, keep it clear of the sticky phone header
-   and the floating bottom nav. Desktop has neither bar over the page. */
+   scrolls something into view, keep it clear of the bar at the top and the
+   floating tab bar. Desktop has at most a page's own sticky toolbar. */
 html {
   scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
   scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
 }
-@media (min-width: 640px) {
+@media (min-width: 64rem) {
   html {
-    scroll-padding-top: calc(5rem + env(safe-area-inset-top));
+    scroll-padding-top: 4.5rem;
     scroll-padding-bottom: 1rem;
-  }
-}
-@media (min-width: 1024px) {
-  html {
-    scroll-padding-top: 1rem;
   }
 }

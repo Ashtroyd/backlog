@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import type { Section } from "@/lib/sections";
 import type { SearchResult } from "@/lib/types";
-import { Modal } from "./Modal";
+import { Modal, SheetDragArea } from "./Modal";
 import { CoverImage } from "./CoverImage";
-import { CheckIcon, PlusIcon, SpinnerIcon, XIcon } from "./icons";
+import { CheckIcon, PlusIcon, SpinnerIcon } from "./icons";
+import { SheetBar } from "./ui/SheetBar";
 
 type Detail = { id: string; description: string | null; facts: string[] };
 
@@ -74,89 +75,67 @@ export function TrendingDetailModal({
 
   return (
     <Modal open={Boolean(result)} onClose={onClose} wide sheet>
-      <div className="p-6 sm:p-7">
-        <div className="flex items-start gap-6">
-          <div className="relative hidden aspect-[2/3] w-36 shrink-0 overflow-hidden rounded-xl border border-line bg-ivory sm:block">
-            <CoverImage src={r.coverUrl} title={r.title} sizes="144px" className="object-cover" />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide text-accent">
-                  {s.label} · trending
-                </p>
-                <h2 className="mt-1 font-display text-2xl font-bold leading-snug tracking-tight text-ink">
-                  {r.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close"
-                className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ivory hover:text-ink"
-              >
-                <XIcon className="h-4 w-4" />
-              </button>
+      <SheetBar floating onClose={onClose} />
+      <div className="px-4 pb-8 pt-5 sm:px-7 sm:pt-16">
+        <div className="sm:grid sm:grid-cols-[9rem_minmax(0,1fr)] sm:grid-rows-[1fr_auto] sm:gap-x-6">
+          <SheetDragArea className="flex justify-center sm:row-span-2">
+            <div className="relative h-52.5 w-35 shrink-0 overflow-hidden rounded-poster-lg shadow-hero sm:h-54 sm:w-36">
+              <CoverImage src={r.coverUrl} title={r.title} sizes="144px" />
             </div>
-
-            <p className="mt-1 text-sm text-muted">
+          </SheetDragArea>
+          <SheetDragArea className="pt-4 text-center sm:self-end sm:pt-0 sm:text-left">
+            <h2 className="type-title text-ink [overflow-wrap:anywhere]">{r.title}</h2>
+            <p className="mt-1 text-subhead leading-5 text-muted">{s.label} · trending</p>
+            <p className="text-subhead leading-5 text-muted">
               {[r.year, r.genres.join(", ")].filter(Boolean).join(" · ")}
             </p>
-
-            {!loadedDetail && (
-              <div className="mt-3 animate-pulse space-y-1.5">
-                <div className="h-3 w-full rounded bg-ivory" />
-                <div className="h-3 w-full rounded bg-ivory" />
-                <div className="h-3 w-2/3 rounded bg-ivory" />
-              </div>
-            )}
-
-            {loadedDetail?.description && (
-              <p className="mt-3 text-sm leading-relaxed text-body">{loadedDetail.description}</p>
-            )}
-
-            {loadedDetail?.facts && loadedDetail.facts.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {loadedDetail.facts.map((f) => (
-                  <span key={f} className="rounded-full bg-ivory px-2.5 py-1 text-xs text-body">
-                    {f}
-                  </span>
-                ))}
-              </div>
+          </SheetDragArea>
+          <div className="pt-5 sm:flex sm:items-center sm:gap-3 sm:pt-4">
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={adding || alreadyAdded}
+              className={`btn btn-large w-full sm:w-65 ${
+                alreadyAdded ? "disabled:bg-transparent disabled:text-done disabled:opacity-100" : "btn-prominent"
+              }`}
+            >
+              {alreadyAdded ? (
+                <>
+                  <CheckIcon className="h-5 w-5" /> Added
+                </>
+              ) : adding ? (
+                <>
+                  <SpinnerIcon className="h-5 w-5 animate-spin" /> Adding…
+                </>
+              ) : (
+                <>
+                  <PlusIcon className="h-5 w-5" /> Add to backlog
+                </>
+              )}
+            </button>
+            {note ? (
+              <p role="alert" className="mt-2 text-center text-footnote text-danger sm:mt-0 sm:text-left">{note}</p>
+            ) : (
+              <p className="type-footnote mt-2 text-center sm:mt-0 sm:text-left">Adds to your {s.singular} backlog.</p>
             )}
           </div>
         </div>
 
-        <div className="mt-7 flex items-center justify-between gap-3 border-t border-line pt-5">
-          {note ? (
-            <p className="text-sm text-accent-hover">{note}</p>
-          ) : (
-            <span className="text-sm text-muted">Adds to your {s.singular} backlog.</span>
-          )}
-          <button
-            type="button"
-            onClick={handleAdd}
-            disabled={adding || alreadyAdded}
-            className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors disabled:opacity-80 ${
-              alreadyAdded ? "bg-sage-soft text-sage" : "bg-accent-fill text-white hover:bg-accent-fill-hover"
-            }`}
-          >
-            {alreadyAdded ? (
-              <>
-                <CheckIcon className="h-4 w-4" /> Added
-              </>
-            ) : adding ? (
-              <>
-                <SpinnerIcon className="h-4 w-4 animate-spin" /> Adding…
-              </>
-            ) : (
-              <>
-                <PlusIcon className="h-4 w-4" /> Add to backlog
-              </>
-            )}
-          </button>
-        </div>
+        {!loadedDetail && (
+          <div aria-hidden className="mt-6 space-y-2 motion-safe:animate-pulse">
+            <div className="h-3.5 w-full rounded bg-fill" />
+            <div className="h-3.5 w-full rounded bg-fill" />
+            <div className="h-3.5 w-2/3 rounded bg-fill" />
+          </div>
+        )}
+        {loadedDetail?.description && (
+          <p className="mt-6 text-subhead leading-5 text-body">{loadedDetail.description}</p>
+        )}
+        {loadedDetail && loadedDetail.facts.length > 0 && (
+          <p className={`text-subhead leading-5 text-muted ${loadedDetail.description ? "mt-3" : "mt-6"}`}>
+            {loadedDetail.facts.join(" · ")}
+          </p>
+        )}
       </div>
     </Modal>
   );

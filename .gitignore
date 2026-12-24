@@ -49,3 +49,4 @@ next-env.d.ts
 
 # UI audit screenshots
 .ui-audit/
+.ui-preview/

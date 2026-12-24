@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -17,7 +16,7 @@ import { todayISODate } from "@/lib/format";
 import { nextWatchEpisodes } from "@/lib/watch-history";
 import type { BacklogItem, ItemStatus } from "@/lib/types";
 import { Modal, SheetDragArea } from "./Modal";
-import { EpisodeTracker } from "./EpisodeTracker";
+import { EpisodeTracker, numberField } from "./EpisodeTracker";
 import { EpisodeRatings } from "./EpisodeRatings";
 import { PopoverMenu, useMenu } from "./PopoverMenu";
 import { StarRating } from "./StarRating";
@@ -26,63 +25,77 @@ import { CommentThread } from "./CommentThread";
 import { ShareToFriendModal } from "./ShareToFriendModal";
 import { LogSheet } from "./LogSheet";
 import type { DiaryInput } from "@/lib/diary";
-import { releaseBadge, STATUS_DOT } from "./ItemCard";
+import { releaseBadge } from "./ItemCard";
+import { CoverImage } from "./CoverImage";
+import { ListGroup } from "./ui/List";
+import { Notice } from "./ui/Feedback";
+import { SheetBar } from "./ui/SheetBar";
 import {
   CalendarPlusIcon,
   ChevronRightIcon,
-  EllipsisCircleIcon,
+  ChevronUpDownIcon,
+  EllipsisIcon,
   EyeOffIcon,
   HeartIcon,
   InfinityIcon,
+  MinusIcon,
   PinIcon,
+  PlusIcon,
   SendIcon,
   TrashIcon,
-  XIcon,
 } from "./icons";
 
-/** Settings-style inset grouped list. */
-function Group({ children }: { children: React.ReactNode }) {
+/** A small neutral label under the title: only for something that's true now. */
+function Tag({ icon, children }: { icon?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="divide-y divide-line overflow-hidden rounded-xl bg-ivory/70">
-      {children}
-    </div>
-  );
-}
-
-function GroupLabel({
-  children,
-  icon,
-}: {
-  children: React.ReactNode;
-  icon?: React.ReactNode;
-}) {
-  return (
-    <p className="mb-1.5 mt-6 flex items-center gap-1.5 px-4 text-footnote uppercase tracking-wide text-muted">
+    <span className="flex h-6 items-center gap-1 rounded-md bg-fill px-2 text-footnote font-medium text-ink [&>svg]:h-3 [&>svg]:w-3">
       {icon}
       {children}
-    </p>
+    </span>
   );
 }
 
-function Row({
-  label,
-  children,
-}: {
-  label: React.ReactNode;
-  children: React.ReactNode;
-}) {
+const stepperCls =
+  "relative flex h-8.5 w-11 cursor-pointer items-center justify-center after:absolute after:-inset-y-[5px] after:inset-x-0 active:opacity-50 disabled:cursor-default disabled:text-muted/50 lg:h-7 lg:w-9";
+
+/** Long text you type, borderless in its own group. */
+function TextGroup({
+  heading,
+  footnote,
+  ...textarea
+}: { heading: React.ReactNode; footnote?: React.ReactNode } & React.ComponentProps<"textarea">) {
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-1">
-      <span className="shrink-0 text-subhead text-ink">{label}</span>
-      <div className="flex min-w-0 items-center justify-end gap-1 text-subhead text-muted">
-        {children}
+    <ListGroup heading={heading} footnote={footnote}>
+      <div className="form-text">
+        <textarea {...textarea} className="form-area" />
       </div>
-    </div>
+    </ListGroup>
   );
 }
 
-const textareaCls =
-  "block w-full resize-none bg-transparent px-4 py-3 text-subhead leading-relaxed text-ink outline-none placeholder:text-muted";
+/**
+ * The poster grows out of the card that was tapped, from outside the panel or
+ * the sheet. Those scroll, so they would cut it off at their edge: let it
+ * spill while it flies in, once per opening.
+ */
+function letPosterOut(cover: HTMLElement | null, flying: boolean) {
+  const scroller = cover?.closest<HTMLElement>(".overflow-y-auto");
+  const panel = cover?.closest<HTMLElement>('[role="dialog"]');
+  if (!cover || !scroller || !panel) return;
+  if (!flying) {
+    for (const el of [scroller, panel])
+      Object.assign(el.style, { overflow: "", clipPath: "", paddingRight: "", minHeight: "" });
+    return;
+  }
+  if (cover.dataset.flown || scroller.scrollTop > 0) return;
+  cover.dataset.flown = "true";
+  // Long content would spill too, so then the bottom edge stays cut.
+  const long = scroller.scrollHeight > scroller.clientHeight;
+  // Keep the width a visible scrollbar takes, so nothing shifts.
+  const bar = scroller.offsetWidth - scroller.clientWidth;
+  Object.assign(scroller.style, { overflow: "visible", minHeight: "0", paddingRight: bar ? `${bar}px` : "" });
+  Object.assign(panel.style, { overflow: "visible", clipPath: long ? "inset(-100vmax -100vmax 0)" : "" });
+}
 
 /** Details are re-fetched when unreleased, or last refreshed over 30 days ago. */
 function isStale(item: BacklogItem): boolean {
@@ -159,6 +172,7 @@ export function DetailModal({
   const statusMenu = useMenu();
   const ratingRef = useRef<HTMLDivElement>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
+  const coverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!item) {
@@ -338,11 +352,11 @@ export function DetailModal({
   }
 
   // A swipe-down with unsaved edits may happen far down the sheet — bring
-  // the discard prompt into view.
+  // the discard prompt, or what went wrong, into view.
   useEffect(() => {
-    if (discardRequested)
+    if (discardRequested || saveError)
       bannerRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [discardRequested]);
+  }, [discardRequested, saveError]);
 
   async function handleSave() {
     if (!current || saving) return;
@@ -514,7 +528,7 @@ export function DetailModal({
   type PrimaryKind = "start" | "episode" | "complete" | "rate" | "recommend" | "log";
   const canLog = section.mediaType === "game" || section.mediaType === "movie";
   /** The one obvious next step for this title, like the TV app's Play/Resume. */
-  const primary: { kind: PrimaryKind; label: string; detail?: string } | null =
+  const primary: { kind: PrimaryKind; label: string; detail?: string } =
     section.mediaType === "movie" && status !== "completed"
       ? { kind: "log", label: "Log Watch" }
       : status === "backlog"
@@ -530,7 +544,7 @@ export function DetailModal({
                 detail: `${episodeCount}${totalEpisodes != null ? ` of ${totalEpisodes}` : " watched"}`,
               }
             : liveService
-              ? null
+              ? { kind: "log", label: "Log a session" }
               : { kind: "complete", label: "Mark Completed" }
           : rating == null
             ? { kind: "rate", label: "Rate It" }
@@ -556,60 +570,281 @@ export function DetailModal({
   const statusText = (s: ItemStatus) =>
     liveService && s === "in_progress" ? "Live Service" : statusLabel(s, section);
 
-  return (
-    <>
-      <Modal open={Boolean(item)} onClose={requestClose} wide sheet>
-        {current && (
-          <fieldset disabled={saving} className="min-w-0">
-            {/* Hero: the poster over a blurred wash of itself. Dragging it
-                (on phones) pulls the sheet down. */}
-            <div className="relative overflow-hidden sm:rounded-t-2xl">
-              {current.cover_url && (
-                <Image
-                  src={current.cover_url}
-                  alt=""
-                  aria-hidden
-                  fill
-                  sizes="100vw"
-                  className="scale-125 object-cover opacity-70 blur-2xl saturate-150"
-                />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-b from-surface/5 via-surface/45 to-surface" />
+  const badge = current ? releaseBadge(current) : null;
+
+  /** The first group. `place` is where you are in a show, above the same rows. */
+  const tracking = (place?: React.ReactNode) => (
+    <ListGroup
+      heading={<span className="max-[56.25rem]:sr-only">Tracking</span>}
+      footnote={
+        isEpisodic &&
+        "Log new watches below. Editing Total watched corrects your place without changing watch history."
+      }
+    >
+      {place}
+      <div className="form-row">
+        <span className="form-label">Status</span>
+        <button
+          type="button"
+          aria-haspopup="menu"
+          onClick={(e) => statusMenu.openFrom(e.currentTarget, "right")}
+          className="-mr-2 flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-2 text-accent hover:bg-fill active:bg-fill-strong lg:min-h-8"
+        >
+          {statusText(status)}
+          <ChevronUpDownIcon aria-hidden className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {status !== "backlog" && (
+        <label className="form-row">
+          <span className="form-label">{section.startedLabel}</span>
+          <input
+            type="date"
+            value={startedAt}
+            max={todayISODate()}
+            onChange={(e) => setStartedAt(e.target.value)}
+            aria-label={section.startedLabel}
+            className="value-field"
+          />
+        </label>
+      )}
+      {status !== "backlog" && isEpisodic && (
+        <div className="form-row">
+          <span className="form-label">Total watched</span>
+          <span className="flex items-center gap-2 text-muted">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={totalEpisodes ?? undefined}
+              step={1}
+              value={episodes}
+              onChange={(e) => setEpisodes(e.target.value)}
+              aria-label="Total episodes watched"
+              placeholder="0"
+              className={numberField}
+            />
+            {totalEpisodes != null && <span className="tabular-nums">of {totalEpisodes}</span>}
+            <span className="ml-1 flex items-center rounded-seg bg-fill text-ink">
               <button
                 type="button"
-                onClick={requestClose}
-                aria-label="Close"
-                className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-full"
+                disabled={saving || dirty}
+                onClick={() => stepEpisodes(-1)}
+                aria-label="One fewer episode watched"
+                className={stepperCls}
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-md transition-colors hover:bg-black/45">
-                  <XIcon className="h-4 w-4" />
-                </span>
+                <MinusIcon aria-hidden className="h-4 w-4" />
               </button>
-              <SheetDragArea className="relative flex flex-col items-center px-5 pb-5 pt-9 text-center sm:flex-row sm:items-end sm:gap-6 sm:px-6 sm:pt-7 sm:text-left">
-                <motion.div
-                  layoutId={coverLayoutId ?? `cover-${current.id}`}
-                  className="relative aspect-[2/3] w-32 shrink-0 overflow-hidden rounded-lg bg-ivory shadow-[0_14px_36px_rgba(0,0,0,0.35)] sm:w-36"
-                >
-                  {current.cover_url ? (
-                    <Image
-                      src={current.cover_url}
-                      alt=""
-                      fill
-                      draggable={false}
-                      sizes="144px"
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center font-display text-4xl text-line-strong">
-                      {current.title.charAt(0)}
-                    </div>
-                  )}
-                </motion.div>
-                <div className="mt-4 min-w-0 sm:mt-0 sm:pb-1">
-                  <h2 className="font-display text-2xl font-bold leading-tight tracking-tight text-ink text-balance">
-                    {current.title}
-                  </h2>
-                  <p className="mt-1 text-footnote text-muted">
+              <span className="h-4 w-px bg-line-strong" />
+              <button
+                type="button"
+                disabled={saving || dirty || (totalEpisodes != null && Number(episodes) >= totalEpisodes)}
+                onClick={() => stepEpisodes(1)}
+                aria-label="One more episode watched"
+                className={stepperCls}
+              >
+                <PlusIcon aria-hidden className="h-4 w-4" />
+              </button>
+            </span>
+          </span>
+        </div>
+      )}
+      {status !== "backlog" && section.mediaType === "game" && (
+        <div className="form-row">
+          <span className="form-label">Hours Played</span>
+          <span className="flex items-center gap-2 text-muted">
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.5"
+              value={hours}
+              onChange={(e) => setHours(e.target.value)}
+              placeholder="0"
+              aria-label="Hours played"
+              className={numberField}
+            />
+            h
+          </span>
+        </div>
+      )}
+      {status === "completed" && (
+        <div ref={ratingRef} className="form-row">
+          <span className="form-label">Rating</span>
+          <div className="flex items-center gap-3">
+            {rating != null && (
+              <button type="button" onClick={() => void quick({ rating: null })} className="btn-plain">
+                Clear
+              </button>
+            )}
+            <StarRating value={rating} onChange={(v) => void quick({ rating: v })} size={24} />
+          </div>
+        </div>
+      )}
+    </ListGroup>
+  );
+
+  /** What you wrote and what friends say: after the history, or the second column. */
+  const words = current && (
+    <>
+      {section.mediaType === "game" && status === "in_progress" && (
+        <TextGroup
+          heading="Current Thoughts"
+          footnote="Friends can see this, like a review, unless you hide this title."
+          value={currentThoughts}
+          onChange={(e) => setCurrentThoughts(e.target.value)}
+          rows={3}
+          placeholder={
+            liveService
+              ? "This one doesn't really end — what's your take right now?"
+              : "Not finished yet, but what's the verdict so far?"
+          }
+          aria-label="Current thoughts"
+        />
+      )}
+      {status === "completed" && (
+        <TextGroup
+          heading="Your Review"
+          value={review}
+          onChange={(e) => setReview(e.target.value)}
+          rows={4}
+          placeholder="What did you think?"
+          aria-label="Your review"
+        />
+      )}
+      <TextGroup
+        heading={
+          <>
+            <EyeOffIcon aria-hidden className="h-3.5 w-3.5" />
+            Private Notes
+          </>
+        }
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        rows={3}
+        placeholder="Only you can see this."
+        aria-label="Private notes"
+      />
+
+      {alsoHave.length > 0 && (
+        <ListGroup heading={alsoHave.length === 1 ? "A friend also has this" : "Friends also have this"}>
+          {alsoHave.map(({ profile, item: it }) => (
+            <Link
+              key={profile.id}
+              href={`/friends/${profile.username}`}
+              onClick={(event) => {
+                if (dirty || saving) event.preventDefault();
+                requestClose();
+              }}
+              className="list-row py-3 [--inset:4rem]"
+            >
+              <Avatar profile={profile} size={36} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{profile.display_name}</span>
+                <span className="type-secondary flex flex-wrap items-center gap-x-2">
+                  {statusLabelFor(it.status, it.media_type)}
+                  {it.rating != null && <StarRating value={it.rating} size={12} />}
+                </span>
+                {(it.review || it.current_thoughts) && (
+                  <span className="type-secondary mt-1 line-clamp-3 whitespace-pre-wrap text-body">
+                    {it.review || it.current_thoughts}
+                  </span>
+                )}
+              </span>
+              <ChevronRightIcon aria-hidden className="-mr-1 h-4 w-4 shrink-0 text-muted/75" />
+            </Link>
+          ))}
+        </ListGroup>
+      )}
+
+      {hasShareableTake(current) && myId && (
+        <CommentThread itemId={current.id} ownerId={myId} onClose={onClose} />
+      )}
+    </>
+  );
+
+  const columns = (left: React.ReactNode, right: React.ReactNode) => (
+    <div className="mt-4 grid items-start gap-6 min-[56.25rem]:mt-7 min-[56.25rem]:grid-cols-2">
+      <div className="min-w-0 space-y-6">{left}</div>
+      <div className="min-w-0 space-y-6">{right}</div>
+    </div>
+  );
+
+  // Every control is off for the moment a save takes; the main buttons keep
+  // their colour through it, or each +1 would flash grey.
+  const steady = "disabled:opacity-100";
+
+  return (
+    <>
+      <Modal open={Boolean(item)} onClose={requestClose} size="large" sheet>
+        {current && (
+          <>
+            <SheetBar
+              floating
+              onClose={requestClose}
+              trailing={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void quick({ is_favorite: !isFavorite })}
+                    aria-pressed={isFavorite}
+                    aria-label={isFavorite ? "Remove from favourites" : "Favourite"}
+                    className="btn-round"
+                  >
+                    <HeartIcon aria-hidden fill={isFavorite ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="More actions"
+                    aria-haspopup="menu"
+                    onClick={(e) => moreMenu.openFrom(e.currentTarget, "right")}
+                    className="btn-round"
+                  >
+                    <EllipsisIcon aria-hidden />
+                  </button>
+                </>
+              }
+            />
+            <fieldset disabled={saving} className="min-w-0 px-4 pb-6 pt-5 sm:px-7 sm:pb-7 sm:pt-16">
+              <div ref={bannerRef} className="scroll-mt-16 space-y-4 not-empty:pb-6 not-empty:pt-12 sm:not-empty:pt-0">
+                {discardRequested && (
+                  <div role="alert" className="list-group">
+                    <p className="list-row justify-center text-center font-semibold">Discard your unsaved changes?</p>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="form-action btn-destructive justify-center"
+                    >
+                      Discard Changes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiscardRequested(false)}
+                      className="form-action justify-center font-semibold text-ink"
+                    >
+                      Keep Editing
+                    </button>
+                  </div>
+                )}
+                {saveError && <Notice kind="error">{saveError}</Notice>}
+              </div>
+
+              {/* Dragging the poster or the words (on phones) pulls the sheet down. */}
+              <div className="sm:grid sm:grid-cols-[9rem_minmax(0,1fr)] sm:grid-rows-[1fr_auto] sm:gap-x-6">
+                {/* On the narrowest phones the poster would meet the heart, so it starts below. */}
+                <SheetDragArea className="relative z-[5] flex justify-center max-[23.4375rem]:mt-11 sm:row-span-2">
+                  <motion.div
+                    ref={coverRef}
+                    layoutId={coverLayoutId ?? `cover-${current.id}`}
+                    onLayoutAnimationStart={() => letPosterOut(coverRef.current, true)}
+                    onLayoutAnimationComplete={() => letPosterOut(coverRef.current, false)}
+                    className="relative aspect-[2/3] w-35 shrink-0 self-start overflow-hidden rounded-poster-lg bg-sheet shadow-hero sm:w-36 [&_img]:pointer-events-none"
+                  >
+                    <CoverImage src={current.cover_url} title={current.title} sizes="144px" />
+                  </motion.div>
+                </SheetDragArea>
+                <SheetDragArea className="pt-4 text-center sm:self-end sm:pt-0 sm:text-left">
+                  <h2 className="type-title text-ink [overflow-wrap:anywhere]">{current.title}</h2>
+                  <p className="type-secondary mt-1 text-pretty">
                     {[
                       section.label === "Series" ? "Series" : section.singular.replace(/^./, (c) => c.toUpperCase()),
                       current.release_year,
@@ -618,436 +853,62 @@ export function DetailModal({
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
-                </div>
-              </SheetDragArea>
-            </div>
-
-            <div className="px-4 pb-5 sm:px-6 sm:pb-6">
-              {discardRequested && (
-                <div
-                  ref={bannerRef}
-                  role="alert"
-                  className="mb-4 rounded-xl bg-ivory p-4"
-                >
-                  <p className="text-subhead font-semibold text-ink">
-                    Discard your unsaved changes?
-                  </p>
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDiscardRequested(false)}
-                      className="min-h-11 flex-1 rounded-xl bg-surface px-4 text-subhead font-medium text-ink"
-                    >
-                      Keep Editing
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="min-h-11 flex-1 rounded-xl bg-surface px-4 text-subhead font-medium text-danger"
-                    >
-                      Discard Changes
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Primary action, favourite, and everything else under ⋯ */}
-              <div className="flex items-stretch gap-2">
-                {primary ? (
+                  {chips.length > 0 && <p className="type-secondary text-pretty">{chips.join(" · ")}</p>}
+                  {(badge || isPrivate || pinned) && (
+                    <div className="mt-2.5 flex flex-wrap justify-center gap-1.5 sm:justify-start">
+                      {badge && <Tag>{badge.label}</Tag>}
+                      {pinned && <Tag icon={<PinIcon aria-hidden />}>Up Next</Tag>}
+                      {isPrivate && <Tag icon={<EyeOffIcon aria-hidden />}>Hidden from friends</Tag>}
+                    </div>
+                  )}
+                </SheetDragArea>
+                <div className="flex items-center gap-2 pt-4">
                   <button
                     type="button"
                     onClick={() => runPrimary(primary.kind)}
-                    className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-accent-fill px-4 text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover"
+                    className={`btn btn-large min-w-0 flex-1 sm:max-w-65 ${steady} ${
+                      dirty ? "" : "btn-prominent disabled:bg-accent-fill disabled:text-white"
+                    }`}
                   >
                     {primary.label}
-                    {primary.detail && (
-                      <span className="font-normal text-white/80 tabular-nums">
-                        · {primary.detail}
-                      </span>
-                    )}
+                    {primary.detail && <span className="font-normal tabular-nums">· {primary.detail}</span>}
                   </button>
-                ) : (
-                  <div className="flex min-h-12 flex-1 items-center justify-center rounded-xl bg-ivory text-subhead font-medium text-muted">
-                    {statusText(status)}
-                  </div>
-                )}
-                {canLog && primary?.kind !== "log" && (
-                  <button
-                    type="button"
-                    onClick={openLog}
-                    aria-label={section.mediaType === "game" ? "Log a session" : "Log a watch"}
-                    className="flex min-h-12 w-12 items-center justify-center rounded-xl bg-ivory text-accent transition-colors hover:bg-line"
-                  >
-                    <CalendarPlusIcon className="h-5 w-5" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void quick({ is_favorite: !isFavorite })}
-                  aria-pressed={isFavorite}
-                  aria-label={isFavorite ? "Remove from favourites" : "Favourite"}
-                  className="flex min-h-12 w-12 items-center justify-center rounded-xl bg-ivory text-accent transition-colors hover:bg-line"
-                >
-                  <HeartIcon
-                    className="h-5 w-5"
-                    fill={isFavorite ? "currentColor" : "none"}
-                  />
-                </button>
-                <button
-                  type="button"
-                  aria-label="More actions"
-                  aria-haspopup="menu"
-                  onClick={(e) => moreMenu.openFrom(e.currentTarget, "right")}
-                  className="flex min-h-12 w-12 items-center justify-center rounded-xl bg-ivory text-accent transition-colors hover:bg-line"
-                >
-                  <EllipsisCircleIcon className="h-6 w-6" />
-                </button>
+                  {canLog && primary.kind !== "log" && (
+                    <button
+                      type="button"
+                      onClick={openLog}
+                      aria-label={section.mediaType === "game" ? "Log a session" : "Log a watch"}
+                      title={section.mediaType === "game" ? "Log a session" : "Log a watch"}
+                      className={`btn-round h-12.5 w-12.5 lg:h-10 lg:w-10 ${steady}`}
+                    >
+                      <CalendarPlusIcon aria-hidden />
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {(chips.length > 0 || releaseBadge(current) || isPrivate || pinned) && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {(() => {
-                    const badge = releaseBadge(current);
-                    return badge ? (
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          badge.label === "Out now"
-                            ? "bg-sage-soft text-sage"
-                            : "bg-accent-soft text-accent-hover"
-                        }`}
-                      >
-                        {badge.label}
-                      </span>
-                    ) : null;
-                  })()}
-                  {pinned && (
-                    <span className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent-hover">
-                      <PinIcon className="h-3 w-3" />
-                      Up Next
-                    </span>
-                  )}
-                  {isPrivate && (
-                    <span className="flex items-center gap-1 rounded-full bg-ivory px-2.5 py-1 text-xs font-medium text-body">
-                      <EyeOffIcon className="h-3 w-3" />
-                      Hidden from friends
-                    </span>
-                  )}
-                  {chips.map((c) => (
-                    <span
-                      key={c}
-                      className="rounded-full bg-ivory px-2.5 py-1 text-xs text-body"
-                    >
-                      {c}
-                    </span>
-                  ))}
-                </div>
+              {isEpisodic ? (
+                <section aria-label="Episode tracking">
+                  <EpisodeTracker key={current.id} item={current} disabled={saving || dirty} onTrack={trackEpisodes}>
+                    {({ place, form, history }) =>
+                      columns(
+                        <>
+                          {tracking(place)}
+                          {form}
+                        </>,
+                        <>
+                          {history}
+                          <EpisodeRatings key={`ratings-${current.id}`} item={current} />
+                          {words}
+                        </>,
+                      )
+                    }
+                  </EpisodeTracker>
+                </section>
+              ) : (
+                columns(tracking(), words)
               )}
-
-              <PopoverMenu
-                anchor={moreMenu.anchor}
-                onClose={moreMenu.close}
-                label="More actions"
-                sections={[
-                  [
-                    {
-                      label: pinned ? "Unpin from Up Next" : "Pin to Up Next",
-                      icon: <PinIcon className="h-[18px] w-[18px]" />,
-                      onSelect: () =>
-                        void quick({
-                          pinned_at: pinned
-                            ? null
-                            : (current.pinned_at ?? new Date().toISOString()),
-                        }),
-                    },
-                    {
-                      label: "Recommend to a Friend",
-                      icon: <SendIcon className="h-[18px] w-[18px]" />,
-                      onSelect: () => setShareOpen(true),
-                    },
-                  ],
-                  [
-                    ...(section.mediaType === "game"
-                      ? [
-                          {
-                            label: "Live Service Game",
-                            checked: liveService,
-                            icon: <InfinityIcon className="h-[18px] w-[18px]" />,
-                            onSelect: () => void quick({ live_service: !liveService }),
-                          },
-                        ]
-                      : []),
-                    {
-                      label: "Hide from Friends",
-                      checked: isPrivate,
-                      icon: <EyeOffIcon className="h-[18px] w-[18px]" />,
-                      onSelect: () => void quick({ is_private: !isPrivate }),
-                    },
-                  ],
-                  [
-                    {
-                      label: "Remove from Library",
-                      icon: <TrashIcon className="h-[18px] w-[18px]" />,
-                      destructive: true,
-                      onSelect: handleRemove,
-                    },
-                  ],
-                ]}
-              />
-
-              {/* Tracking — Settings-style rows */}
-              <GroupLabel>Tracking</GroupLabel>
-              <Group>
-                <Row label="Status">
-                  <button
-                    type="button"
-                    aria-haspopup="menu"
-                    onClick={(e) => statusMenu.openFrom(e.currentTarget, "right")}
-                    className="-mr-2 flex min-h-11 items-center gap-1 rounded-lg px-2 text-accent transition-colors hover:bg-line/60"
-                  >
-                    {statusText(status)}
-                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="m8 10 4-4 4 4M8 14l4 4 4-4" />
-                    </svg>
-                  </button>
-                </Row>
-                {status !== "backlog" && (
-                  <Row label={section.startedLabel}>
-                    <input
-                      type="date"
-                      value={startedAt}
-                      max={todayISODate()}
-                      onChange={(e) => setStartedAt(e.target.value)}
-                      aria-label={section.startedLabel}
-                      className="min-h-9 rounded-lg bg-surface px-2 text-right text-subhead text-ink"
-                    />
-                  </Row>
-                )}
-                {status !== "backlog" && isEpisodic && (
-                  <Row label="Total watched">
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={totalEpisodes ?? undefined}
-                      step={1}
-                      value={episodes}
-                      onChange={(e) => setEpisodes(e.target.value)}
-                      aria-label="Total episodes watched"
-                      placeholder="0"
-                      className="min-h-9 w-14 rounded-lg bg-surface text-center text-subhead tabular-nums text-ink"
-                    />
-                    {totalEpisodes != null && (
-                      <span className="mr-2 tabular-nums">of {totalEpisodes}</span>
-                    )}
-                    <span className="flex overflow-hidden rounded-lg bg-surface">
-                      <button
-                        type="button"
-                        disabled={saving || dirty}
-                        onClick={() => stepEpisodes(-1)}
-                        aria-label="One fewer episode watched"
-                        className="relative flex h-9 w-11 items-center justify-center text-lg text-ink transition-colors hover:bg-line/60"
-                      >
-                        −
-                      </button>
-                      <span className="my-2 w-px bg-line" />
-                      <button
-                        type="button"
-                        disabled={saving || dirty || (totalEpisodes != null && Number(episodes) >= totalEpisodes)}
-                        onClick={() => stepEpisodes(1)}
-                        aria-label="One more episode watched"
-                        className="relative flex h-9 w-11 items-center justify-center text-lg text-ink transition-colors hover:bg-line/60"
-                      >
-                        +
-                      </button>
-                    </span>
-                  </Row>
-                )}
-                {status !== "backlog" && section.mediaType === "game" && (
-                  <Row label="Hours Played">
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.5"
-                      value={hours}
-                      onChange={(e) => setHours(e.target.value)}
-                      placeholder="0"
-                      aria-label="Hours played"
-                      className="min-h-9 w-20 rounded-lg bg-surface px-2 text-right text-subhead tabular-nums text-ink"
-                    />
-                    <span>h</span>
-                  </Row>
-                )}
-                {status === "completed" && (
-                  <div ref={ratingRef}>
-                    <Row label="Rating">
-                      <div className="flex items-center gap-3">
-                        {rating != null && (
-                          <button
-                            type="button"
-                            onClick={() => void quick({ rating: null })}
-                            className="min-h-11 text-subhead text-accent"
-                          >
-                            Clear
-                          </button>
-                        )}
-                        <StarRating
-                          value={rating}
-                          onChange={(v) => void quick({ rating: v })}
-                          size={26}
-                        />
-                      </div>
-                    </Row>
-                  </div>
-                )}
-              </Group>
-
-              <PopoverMenu
-                anchor={statusMenu.anchor}
-                onClose={statusMenu.close}
-                label="Status"
-                sections={[
-                  STATUS_ORDER.map((s) => ({
-                    label: statusLabel(s, section),
-                    checked: status === s,
-                    onSelect: () => chooseStatus(s),
-                  })),
-                ]}
-              />
-
-              {isEpisodic && item && (
-                <>
-                  <p className="mt-2 px-4 text-footnote text-muted">Log new watches below. Editing Total watched corrects your place without changing watch history.</p>
-                  <EpisodeTracker key={item.id} item={item} disabled={saving || dirty} onTrack={trackEpisodes} />
-                  <EpisodeRatings key={`ratings-${item.id}`} item={item} />
-                </>
-              )}
-
-              {section.mediaType === "game" && status === "in_progress" && (
-                <>
-                  <GroupLabel>Current Thoughts</GroupLabel>
-                  <Group>
-                    <textarea
-                      value={currentThoughts}
-                      onChange={(e) => setCurrentThoughts(e.target.value)}
-                      rows={3}
-                      placeholder={
-                        liveService
-                          ? "This one doesn't really end — what's your take right now?"
-                          : "Not finished yet, but what's the verdict so far?"
-                      }
-                      aria-label="Current thoughts"
-                      className={textareaCls}
-                    />
-                  </Group>
-                  <p className="mt-1.5 px-4 text-footnote text-muted">
-                    Friends can see this, like a review, unless you hide this title.
-                  </p>
-                </>
-              )}
-
-              {status === "completed" && (
-                <>
-                  <GroupLabel>Your Review</GroupLabel>
-                  <Group>
-                    <textarea
-                      value={review}
-                      onChange={(e) => setReview(e.target.value)}
-                      rows={4}
-                      placeholder="What did you think?"
-                      aria-label="Your review"
-                      className={textareaCls}
-                    />
-                  </Group>
-                </>
-              )}
-
-              <GroupLabel icon={<EyeOffIcon className="h-3 w-3" />}>
-                Private Notes
-              </GroupLabel>
-              <Group>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={3}
-                  placeholder="Only you can see this."
-                  aria-label="Private notes"
-                  className={textareaCls}
-                />
-              </Group>
-
-              {/* Friends who also have this title */}
-              {alsoHave.length > 0 && (
-                <>
-                  <GroupLabel>
-                    {alsoHave.length === 1
-                      ? "A friend also has this"
-                      : "Friends also have this"}
-                  </GroupLabel>
-                  <Group>
-                    {alsoHave.map(({ profile, item: it }) => (
-                      <Link
-                        key={profile.id}
-                        href={`/friends/${profile.username}`}
-                        onClick={(event) => {
-                          if (dirty || saving) event.preventDefault();
-                          requestClose();
-                        }}
-                        className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-line/40"
-                      >
-                        <Avatar profile={profile} size={34} />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                            <span className="font-medium text-ink">
-                              {profile.display_name}
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-xs text-muted">
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[it.status]}`}
-                              />
-                              {statusLabelFor(it.status, it.media_type)}
-                            </span>
-                            {it.rating != null && (
-                              <StarRating value={it.rating} size={12} />
-                            )}
-                          </div>
-                          {it.review ? (
-                            <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-body">
-                              {it.review}
-                            </p>
-                          ) : (
-                            it.current_thoughts && (
-                              <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm italic leading-relaxed text-body">
-                                {it.current_thoughts}
-                              </p>
-                            )
-                          )}
-                        </div>
-                        <ChevronRightIcon className="mt-2 h-4 w-4 shrink-0 text-muted" />
-                      </Link>
-                    ))}
-                  </Group>
-                </>
-              )}
-
-              {hasShareableTake(current) && myId && (
-                <div className="mt-6">
-                  <CommentThread
-                    itemId={current.id}
-                    ownerId={myId}
-                    onClose={onClose}
-                  />
-                </div>
-              )}
-
-              {saveError && (
-                <p
-                  role="alert"
-                  className="mt-4 rounded-xl bg-accent-soft p-3 text-sm text-accent-hover"
-                >
-                  {saveError}
-                </p>
-              )}
-            </div>
+            </fieldset>
 
             {/* Only typed edits wait for Save — the bar appears when there are some. */}
             <AnimatePresence initial={false}>
@@ -1057,30 +918,86 @@ export function DetailModal({
                   initial={{ y: 16, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   exit={{ y: 16, opacity: 0 }}
-                  transition={{ type: "spring", duration: 0.35, bounce: 0.1 }}
-                  className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-line bg-surface/90 px-4 py-3 backdrop-blur-xl sm:rounded-b-2xl sm:px-6"
+                  transition={{ type: "spring", duration: 0.35, bounce: 0 }}
+                  className="sticky bottom-0 z-10 flex items-center gap-5 bg-[var(--glass-bar)] px-4 py-3 shadow-[0_-0.5px_0_var(--separator)] [backdrop-filter:var(--glass-blur)] sm:px-7"
                 >
-                  <span aria-live="polite" className="flex-1 text-footnote text-muted">
+                  <span aria-live="polite" className="type-footnote flex-1">
                     {saving ? "Saving…" : "Unsaved changes"}
                   </span>
-                  <button
-                    type="button"
-                    onClick={revert}
-                    className="min-h-11 rounded-xl px-4 text-subhead font-medium text-accent transition-colors hover:bg-ivory"
-                  >
+                  <button type="button" onClick={revert} disabled={saving} className="btn-plain">
                     Revert
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleSave}
-                    className="min-h-11 rounded-xl bg-accent-fill px-5 text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover"
-                  >
+                  <button type="button" onClick={handleSave} disabled={saving} className="btn btn-prominent">
                     {saving ? "Saving…" : "Save"}
                   </button>
                 </motion.div>
               )}
             </AnimatePresence>
-          </fieldset>
+
+            <PopoverMenu
+              anchor={moreMenu.anchor}
+              onClose={moreMenu.close}
+              label="More actions"
+              sections={[
+                [
+                  {
+                    label: pinned ? "Unpin from Up Next" : "Pin to Up Next",
+                    icon: <PinIcon className="h-[18px] w-[18px]" />,
+                    onSelect: () =>
+                      void quick({
+                        pinned_at: pinned
+                          ? null
+                          : (current.pinned_at ?? new Date().toISOString()),
+                      }),
+                  },
+                  {
+                    label: "Recommend to a Friend",
+                    icon: <SendIcon className="h-[18px] w-[18px]" />,
+                    onSelect: () => setShareOpen(true),
+                  },
+                ],
+                [
+                  ...(section.mediaType === "game"
+                    ? [
+                        {
+                          label: "Live Service Game",
+                          checked: liveService,
+                          icon: <InfinityIcon className="h-[18px] w-[18px]" />,
+                          onSelect: () => void quick({ live_service: !liveService }),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: "Hide from Friends",
+                    checked: isPrivate,
+                    icon: <EyeOffIcon className="h-[18px] w-[18px]" />,
+                    onSelect: () => void quick({ is_private: !isPrivate }),
+                  },
+                ],
+                [
+                  {
+                    label: "Remove from Library",
+                    icon: <TrashIcon className="h-[18px] w-[18px]" />,
+                    destructive: true,
+                    onSelect: handleRemove,
+                  },
+                ],
+              ]}
+            />
+
+            <PopoverMenu
+              anchor={statusMenu.anchor}
+              onClose={statusMenu.close}
+              label="Status"
+              sections={[
+                STATUS_ORDER.map((s) => ({
+                  label: statusLabel(s, section),
+                  checked: status === s,
+                  onSelect: () => chooseStatus(s),
+                })),
+              ]}
+            />
+          </>
         )}
       </Modal>
       <ShareToFriendModal

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { THEME_KEY } from "@/lib/theme-script";
 import { useIsClient } from "@/lib/use-is-client";
+import { Segmented } from "./ui/Controls";
 import { AutoThemeIcon, MoonIcon, SunIcon } from "./icons";
 
 type Appearance = "system" | "light" | "dark";
@@ -75,33 +76,9 @@ export function ThemeToggle({
 
   if (variant === "row") {
     return (
-      <div className="px-3 py-2">
+      <div className="px-4 py-3">
         <p className="mb-1.5 text-footnote text-muted">Appearance</p>
-        <div
-          role="radiogroup"
-          aria-label="Appearance"
-          className="flex rounded-lg bg-ivory p-0.5"
-        >
-          {OPTIONS.map((o) => {
-            const active = appearance === o.value;
-            return (
-              <button
-                key={o.value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => choose(o.value)}
-                className={`min-h-9 flex-1 rounded-md text-footnote font-medium transition-colors ${
-                  active
-                    ? "bg-surface text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
-                    : "text-muted hover:text-ink"
-                }`}
-              >
-                {o.label}
-              </button>
-            );
-          })}
-        </div>
+        <Segmented label="Appearance" options={OPTIONS} value={appearance} onChange={choose} />
       </div>
     );
   }
@@ -116,7 +93,7 @@ export function ThemeToggle({
       onClick={() => choose(next.value)}
       title={`Appearance: ${label} — switch to ${next.label}`}
       aria-label={`Appearance: ${label}. Switch to ${next.label}`}
-      className="relative flex h-11 w-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-ivory hover:text-ink"
+      className="btn-round bg-transparent"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span

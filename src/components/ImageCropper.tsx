@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { Modal } from "./Modal";
+import { SheetBar } from "./ui/SheetBar";
 import { SpinnerIcon } from "./icons";
 
 type Props = {
@@ -24,6 +25,10 @@ type Props = {
 };
 
 const MAX_ZOOM = 5;
+
+/** A thin track, dark up to a round white thumb, in WebKit and Firefox. */
+const SLIDER =
+  "h-11 w-full cursor-pointer appearance-none bg-transparent [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--bar-strong)_var(--at),var(--fill-strong)_var(--at))] [&::-webkit-slider-thumb]:-mt-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-0 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-[0_2px_6px_rgb(0_0_0/0.25)] [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-[linear-gradient(to_right,var(--bar-strong)_var(--at),var(--fill-strong)_var(--at))] [&::-moz-range-thumb]:h-7 [&::-moz-range-thumb]:w-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:shadow-[0_2px_6px_rgb(0_0_0/0.25)]";
 
 /**
  * Lets you position and zoom an image inside a fixed crop frame before it's
@@ -205,23 +210,21 @@ export function ImageCropper({
   }
 
   return (
-    <Modal open onClose={onCancel}>
-      <div className="p-5">
-        <h2 className="font-display text-lg font-semibold text-ink">
-          Frame your {label}
-        </h2>
-        <p className="mt-0.5 text-sm text-muted">
+    <Modal open onClose={onCancel} sheet>
+      <SheetBar title={`Frame your ${label}`} onClose={onCancel} />
+      <div className="px-4 pb-6 pt-1 lg:px-6">
+        <p className="type-secondary text-center">
           Drag to reposition, and zoom to get it just right.
         </p>
 
         {error ? (
-          <p className="mt-4 rounded-xl bg-accent-soft px-3.5 py-2.5 text-sm text-accent-hover">
+          <p role="alert" className="mt-6 text-center text-footnote text-danger">
             {error}
           </p>
         ) : (
           <>
             <div
-              className={round ? "mx-auto mt-4 max-w-[300px]" : "mt-4"}
+              className={round ? "mx-auto mt-5 max-w-[300px]" : "mt-5"}
               style={{ touchAction: "none" }}
             >
               <div
@@ -232,8 +235,8 @@ export function ImageCropper({
                 onPointerCancel={endDrag}
                 onWheel={(e) => zoomTo(scale * (1 - e.deltaY * 0.0015))}
                 style={{ aspectRatio: String(aspect) }}
-                className={`relative w-full cursor-grab select-none overflow-hidden bg-ink/60 active:cursor-grabbing ${
-                  round ? "rounded-full" : "rounded-xl"
+                className={`relative w-full cursor-grab select-none overflow-hidden bg-fill active:cursor-grabbing ${
+                  round ? "rounded-full" : "rounded-poster"
                 }`}
               >
                 {url && img && (
@@ -253,14 +256,14 @@ export function ImageCropper({
                 )}
                 {!img && (
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <SpinnerIcon className="h-6 w-6 animate-spin text-white/70" />
+                    <SpinnerIcon className="h-6 w-6 animate-spin text-muted" />
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-3">
-              <span className="text-xs text-muted">Zoom</span>
+            <div className="mt-5 flex items-center gap-4">
+              <span aria-hidden className="type-body text-ink">Zoom</span>
               <input
                 type="range"
                 min={minScale}
@@ -270,25 +273,22 @@ export function ImageCropper({
                 disabled={!img}
                 onChange={(e) => zoomTo(Number(e.target.value))}
                 aria-label="Zoom"
-                className="h-1 w-full cursor-pointer appearance-none rounded-full bg-line accent-accent"
+                style={{ "--at": `${((scale / minScale - 1) / (MAX_ZOOM - 1)) * 100}%` } as React.CSSProperties}
+                className={SLIDER}
               />
             </div>
           </>
         )}
 
-        <div className="mt-6 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-full px-4 py-2 text-sm font-medium text-muted transition-colors hover:bg-ivory hover:text-ink"
-          >
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <button type="button" onClick={onCancel} className="btn btn-large">
             Cancel
           </button>
           <button
             type="button"
             onClick={apply}
             disabled={!img || busy || Boolean(error)}
-            className="flex items-center gap-2 rounded-full bg-accent-fill px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
+            className="btn btn-prominent btn-large"
           >
             {busy && <SpinnerIcon className="h-4 w-4 animate-spin" />}
             Apply

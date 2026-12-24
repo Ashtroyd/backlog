@@ -432,3 +432,85 @@ export function CalendarPlusIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** Filled versions, for the tab you're on. */
+export function UpNextFilledIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path
+        fillRule="evenodd"
+        d="M12 2.6a9.4 9.4 0 1 0 0 18.8 9.4 9.4 0 0 0 0-18.8Zm-2.6 5.7a.8.8 0 0 1 1.23-.67l5.6 3.7a.8.8 0 0 1 0 1.34l-5.6 3.7a.8.8 0 0 1-1.23-.67Z"
+      />
+    </svg>
+  );
+}
+
+export function LibraryFilledIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" {...props}>
+      <rect x="2.6" y="8.6" width="18.8" height="12.2" rx="2.8" fill="currentColor" />
+      <path d="M5.5 5.8h13M7.5 3h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function UsersFilledIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <circle cx="10" cy="8" r="4" />
+      <path d="M7.5 14h5a4.4 4.4 0 0 1 4.4 4.4V20a1 1 0 0 1-1 1H4.1a1 1 0 0 1-1-1v-1.6A4.4 4.4 0 0 1 7.5 14Z" />
+      <path
+        d="M17.2 14.6a3.8 3.8 0 0 1 3.4 3.8V20M15.9 4.7a3.6 3.6 0 0 1 0 6.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function HeartFilledIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1 7.8 7.7 7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8Z" />
+    </svg>
+  );
+}
+
+/** Three dots with no circle, for a round button. */
+export function EllipsisIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </svg>
+  );
+}
+
+/** Up and down chevrons: the mark of a pull-down. */
+export function ChevronUpDownIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="m7 9.2 5-5 5 5M7 14.8l5 5 5-5" />
+    </svg>
+  );
+}
+
+export function MinusIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" {...props}>
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+/** An empty star you can tap; StarIcon is the filled one. */
+export function StarOutlineIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.36" strokeLinejoin="round" {...props}>
+      <path d="M9.3 3.2c.22-.68 1.18-.68 1.4 0l1.4 4.3a.9.9 0 0 0 .86.62h4.5c.72 0 1.02.92.44 1.35l-3.65 2.65a.9.9 0 0 0-.33 1l1.4 4.3c.22.68-.56 1.25-1.14.83l-3.65-2.66a.9.9 0 0 0-1.06 0l-3.65 2.66c-.58.42-1.36-.15-1.14-.83l1.4-4.3a.9.9 0 0 0-.33-1L2.1 9.47c-.58-.43-.28-1.35.44-1.35h4.5a.9.9 0 0 0 .86-.62z" />
+    </svg>
+  );
+}

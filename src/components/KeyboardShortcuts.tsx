@@ -6,7 +6,7 @@ import { openCommandPalette } from "@/lib/command-palette-bus";
 import { readLastSection } from "@/lib/last-section";
 import { onShortcutsOpen, requestAddTitle } from "@/lib/shortcut-bus";
 import { Modal } from "./Modal";
-import { XIcon } from "./icons";
+import { SheetBar } from "./ui/SheetBar";
 
 /** Each entry lists alternative key combos; each combo is a key sequence. */
 const SHORTCUTS: { combos: string[][]; label: string }[] = [
@@ -75,25 +75,13 @@ export function KeyboardShortcuts() {
 
   return (
     <Modal open={open} onClose={() => setOpen(false)} sheet>
-      <div className="p-5 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-display text-xl font-bold tracking-tight text-ink">
-            Keyboard Shortcuts
-          </h2>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label="Done"
-            className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ivory hover:text-ink"
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </div>
-        <ul className="divide-y divide-line overflow-hidden rounded-xl bg-ivory/60">
+      <SheetBar title="Keyboard Shortcuts" onClose={() => setOpen(false)} closeLabel="Done" />
+      <div className="px-4 pb-6 pt-2 lg:px-6">
+        <ul className="list-group">
           {SHORTCUTS.map(({ combos, label }) => (
             <li
               key={label}
-              className="flex min-h-11 items-center justify-between gap-4 px-4 text-subhead text-ink"
+              className="list-row justify-between"
             >
               {label}
               <span className="flex items-center gap-1">
@@ -103,7 +91,7 @@ export function KeyboardShortcuts() {
                     {keys.map((k) => (
                       <kbd
                         key={k}
-                        className="min-w-7 rounded-md border border-line bg-surface px-1.5 py-0.5 text-center font-sans text-footnote text-muted shadow-[0_1px_0_var(--line)]"
+                        className="min-w-7 rounded-thumb bg-fill px-1.5 py-0.5 text-center font-sans text-footnote text-ink"
                       >
                         {k}
                       </kbd>

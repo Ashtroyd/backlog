@@ -27,7 +27,11 @@ import { toast } from "@/lib/toast-bus";
 import { useConfirm } from "./ConfirmDialog";
 import { CoverImage } from "./CoverImage";
 import { Modal } from "./Modal";
-import { XIcon } from "./icons";
+import { ROW_BUTTON } from "./SearchSheet";
+import { Segmented } from "./ui/Controls";
+import { Notice } from "./ui/Feedback";
+import { ListGroup, SectionHeading } from "./ui/List";
+import { SheetBar } from "./ui/SheetBar";
 
 function ago(iso: string | null): string {
   if (!iso) return "not yet";
@@ -87,11 +91,11 @@ export function SteamAutoSync() {
   return null;
 }
 
-const PAUSE_OPTIONS: { value: 14 | 30 | null; label: string }[] = [
-  { value: null, label: "Off" },
-  { value: 14, label: "2 weeks" },
-  { value: 30, label: "1 month" },
-];
+const PAUSE_OPTIONS = [
+  { value: "off", label: "Off" },
+  { value: "14", label: "2 weeks" },
+  { value: "30", label: "1 month" },
+] as const;
 
 /** How long a Steam game can sit unplayed in Playing before it moves to Paused. */
 function PauseSetting({ userId, value, disabled }: { userId: string; value: 14 | 30 | null; disabled: boolean }) {
@@ -104,29 +108,23 @@ function PauseSetting({ userId, value, disabled }: { userId: string; value: 14 |
     if (error) toast("error", error);
   }
   return (
-    <div className="mt-5 rounded-xl bg-ivory p-4">
-      <p id="pause-label" className="text-subhead font-semibold text-ink">Pause games I stop playing</p>
-      <p className="mt-1 text-footnote text-muted">
-        A Steam game in Playing that you haven&rsquo;t played, or changed in Backlog, for this long moves to Paused.
-      </p>
-      <div role="radiogroup" aria-labelledby="pause-label" className="mt-3 inline-flex rounded-full bg-surface p-1">
-        {PAUSE_OPTIONS.map((o) => (
-          <button
-            key={o.label}
-            type="button"
-            role="radio"
-            aria-checked={value === o.value}
-            onClick={() => choose(o.value)}
-            disabled={disabled || saving}
-            className={`min-h-9 rounded-full px-4 text-footnote font-medium transition-colors disabled:opacity-60 ${
-              value === o.value ? "bg-ink text-paper" : "text-body hover:bg-line"
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <ListGroup
+      heading="Pause games I stop playing"
+      footnote={
+        <>
+          A Steam game in Playing that you haven&rsquo;t played, or changed in Backlog, for this long moves to Paused.
+        </>
+      }
+    >
+      <fieldset disabled={disabled || saving} className="p-3 disabled:opacity-60">
+        <Segmented
+          label="Pause games I stop playing"
+          options={PAUSE_OPTIONS}
+          value={value === null ? "off" : value === 14 ? "14" : "30"}
+          onChange={(v) => choose(v === "off" ? null : v === "14" ? 14 : 30)}
+        />
+      </fieldset>
+    </ListGroup>
   );
 }
 
@@ -157,20 +155,17 @@ function SteamImport({ userId, disabled }: { userId: string; disabled: boolean }
     else { toast("success", `Added ${added} ${added === 1 ? "game" : "games"} from Steam.`); setPlan(null); }
   }
 
+  const problem = error && <p role="alert" className="form-foot text-danger">{error}</p>;
   if (!plan) {
     return (
-      <div className="mt-5 rounded-xl bg-ivory p-4">
-        <p className="text-subhead font-semibold text-ink">Import your Steam library</p>
-        <p className="mt-1 text-footnote text-muted">Add the games you own that aren&rsquo;t in Backlog yet, with your hours.</p>
-        {error && <p role="alert" className="mt-2 text-footnote text-danger">{error}</p>}
-        <button
-          type="button"
-          onClick={check}
-          disabled={busy || disabled}
-          className="mt-3 min-h-11 rounded-full bg-surface px-4 text-subhead font-medium text-accent hover:bg-line disabled:opacity-50"
-        >
-          {busy ? "Checking…" : "See What’s New"}
-        </button>
+      <div role="group" aria-label="Import your Steam library">
+        <ListGroup heading="Import your Steam library">
+          <p className="type-body px-4 py-3 text-body">Add the games you own that aren&rsquo;t in Backlog yet, with your hours.</p>
+          <button type="button" onClick={check} disabled={busy || disabled} className="form-action justify-center">
+            {busy ? "Checking…" : "See What’s New"}
+          </button>
+        </ListGroup>
+        {problem}
       </div>
     );
   }
@@ -180,39 +175,28 @@ function SteamImport({ userId, disabled }: { userId: string; disabled: boolean }
   const paused = played.length - playing;
   const unplayed = plan.length - played.length;
   return (
-    <div className="mt-5 rounded-xl bg-ivory p-4" role="group" aria-label="Import your Steam library">
-      <p className="text-subhead font-semibold text-ink">Import your Steam library</p>
-      {plan.length === 0 ? (
-        <p className="mt-1 text-footnote text-muted">Every game you own on Steam is already in Backlog.</p>
-      ) : (
-        <>
-          <p className="mt-1 text-footnote text-body">
+    <div role="group" aria-label="Import your Steam library">
+      <ListGroup heading="Import your Steam library">
+        {plan.length === 0 ? (
+          <p className="type-body px-4 py-3 text-body">Every game you own on Steam is already in Backlog.</p>
+        ) : (
+          <p className="type-body px-4 py-3 text-body">
             {plan.length} {plan.length === 1 ? "game isn’t" : "games aren’t"} in Backlog yet: {playing} played this month (to Playing),{" "}
             {paused} played before (to Paused), {unplayed} never played (to Backlog).
           </p>
-          {error && <p role="alert" className="mt-2 text-footnote text-danger">{error}</p>}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {played.length > 0 && (
-              <button
-                type="button"
-                onClick={() => run(played)}
-                disabled={busy || disabled}
-                className="min-h-11 rounded-full bg-accent-fill px-4 text-subhead font-medium text-white hover:bg-accent-fill-hover disabled:opacity-50"
-              >
-                {busy ? "Adding…" : `Add Played Games (${played.length})`}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => run(plan)}
-              disabled={busy || disabled}
-              className={`min-h-11 rounded-full px-4 text-subhead font-medium disabled:opacity-50 ${played.length ? "bg-surface text-accent hover:bg-line" : "bg-accent-fill text-white hover:bg-accent-fill-hover"}`}
-            >
-              {busy && !played.length ? "Adding…" : `Add All (${plan.length})`}
-            </button>
-          </div>
-        </>
-      )}
+        )}
+        {played.length > 0 && (
+          <button type="button" onClick={() => run(played)} disabled={busy || disabled} className="form-action justify-center">
+            {busy ? "Adding…" : `Add Played Games (${played.length})`}
+          </button>
+        )}
+        {plan.length > 0 && (
+          <button type="button" onClick={() => run(plan)} disabled={busy || disabled} className="form-action justify-center">
+            {busy && !played.length ? "Adding…" : `Add All (${plan.length})`}
+          </button>
+        )}
+      </ListGroup>
+      {problem}
     </div>
   );
 }
@@ -275,98 +259,84 @@ export function SteamSheet() {
 
   return (
     <Modal open={open} onClose={() => { if (!busy) setOpen(false); }} sheet>
-      <div className="px-5 py-6 sm:px-7">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-ink">Steam</h2>
-            <p className="mt-1 text-subhead text-muted">Log what you play on Steam automatically.</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            disabled={!!busy}
-            aria-label="Close Steam"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-ivory disabled:opacity-50"
-          >
-            <XIcon className="h-5 w-5" />
-          </button>
-        </div>
+      <SheetBar title="Steam" onClose={() => setOpen(false)} closeDisabled={!!busy} closeLabel="Close Steam" />
+      <div className="space-y-6 px-4 pb-8 pt-1 lg:px-6">
+        <p className="form-foot mt-0">Log what you play on Steam automatically.</p>
 
         {link === undefined ? (
-          <p role="status" className="mt-6 text-subhead text-muted">Loading…</p>
+          <p role="status" className="type-secondary px-4">Loading…</p>
         ) : link ? (
           <>
-            <div className="mt-5 flex items-center gap-3 rounded-xl bg-ivory p-4">
-              {link.avatar_url ? (
-                <Image src={link.avatar_url} alt="" width={48} height={48} className="h-12 w-12 rounded-lg" />
-              ) : (
-                <span className="h-12 w-12 rounded-lg bg-line" aria-hidden />
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-subhead font-semibold text-ink">{link.persona_name ?? "Steam profile"}</p>
-                <p className="text-footnote text-muted">
-                  {link.last_status === "private"
-                    ? "Game details are private"
-                    : link.last_status === "failed"
-                      ? `Last sync failed · ${ago(link.last_synced_at)}`
-                      : `Synced ${ago(link.last_synced_at)}`}
-                </p>
+            <ListGroup>
+              <div className="list-row py-3">
+                {link.avatar_url ? (
+                  <Image src={link.avatar_url} alt="" width={44} height={44} className="h-11 w-11 rounded-seg" />
+                ) : (
+                  <span className="h-11 w-11 rounded-seg bg-fill" aria-hidden />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{link.persona_name ?? "Steam profile"}</span>
+                  <span className="type-secondary block">
+                    {link.last_status === "private"
+                      ? "Game details are private"
+                      : link.last_status === "failed"
+                        ? `Last sync failed · ${ago(link.last_synced_at)}`
+                        : `Synced ${ago(link.last_synced_at)}`}
+                  </span>
+                </span>
               </div>
-            </div>
-            <ul className="mt-4 space-y-1.5 text-footnote text-body">
-              <li>• Each time you open Backlog (every few hours at most), new playtime goes in your diary as a session.</li>
-              <li>• Hours played on your games match your Steam totals, including games you added from elsewhere (matched by name).</li>
-              <li>• A game you start (or come back to after a pause) moves to Playing.</li>
-              <li>• Games you play that aren&rsquo;t in your library show up on Up Next to add.</li>
-            </ul>
+            </ListGroup>
             {link.last_status === "private" && (
-              <p className="mt-3 rounded-lg bg-accent-soft px-3 py-2 text-footnote text-ink">
+              <Notice>
                 In Steam, open Edit Profile → Privacy Settings and set &ldquo;Game details&rdquo; to Public, then sync again.
-              </p>
+              </Notice>
             )}
+            <ul className="type-footnote list-disc space-y-1.5 pl-8 pr-4">
+              <li>Each time you open Backlog (every few hours at most), new playtime goes in your diary as a session.</li>
+              <li>Hours played on your games match your Steam totals, including games you added from elsewhere (matched by name).</li>
+              <li>A game you start (or come back to after a pause) moves to Playing.</li>
+              <li>Games you play that aren&rsquo;t in your library show up on Up Next to add.</li>
+            </ul>
             {userId && <PauseSetting userId={userId} value={link.pause_after_days} disabled={!!busy} />}
             {userId && link.last_status !== "private" && <SteamImport userId={userId} disabled={!!busy} />}
-            {error && <p role="alert" className="mt-3 text-footnote text-danger">{error}</p>}
-            <button
-              type="button"
-              onClick={syncNow}
-              disabled={!!busy}
-              className="mt-5 min-h-12 w-full rounded-xl bg-accent-fill text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
-            >
-              {busy === "sync" ? "Syncing…" : "Sync Now"}
-            </button>
-            <button
-              type="button"
-              onClick={unlink}
-              disabled={!!busy}
-              className="mt-2 min-h-12 w-full rounded-xl text-subhead font-medium text-danger hover:bg-ivory disabled:opacity-50"
-            >
-              Unlink Steam
-            </button>
+            <div>
+              {error && <p role="alert" className="form-foot mb-3 text-danger">{error}</p>}
+              <button type="button" onClick={syncNow} disabled={!!busy} className="btn btn-prominent btn-large w-full">
+                {busy === "sync" ? "Syncing…" : "Sync Now"}
+              </button>
+            </div>
+            <ListGroup>
+              <button type="button" onClick={unlink} disabled={!!busy} className="form-action btn-destructive justify-center">
+                Unlink Steam
+              </button>
+            </ListGroup>
           </>
         ) : (
           <form onSubmit={submitLink}>
-            <label className="mt-5 block">
-              <span className="text-subhead text-ink">Your Steam profile</span>
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Profile URL, custom name, or Steam ID"
-                autoComplete="off"
-                className="mt-2 block min-h-12 w-full rounded-xl bg-ivory px-4 text-subhead text-ink outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent/30"
-              />
-            </label>
-            <p className="mt-3 text-footnote text-muted">
-              Your profile&rsquo;s &ldquo;Game details&rdquo; must be Public in Steam&rsquo;s privacy settings. Linking sets
-              your games&rsquo; hours to your Steam totals and logs your last two weeks of play (the only history Steam
-              shares); play after that is logged as it happens.
-            </p>
-            {error && <p role="alert" className="mt-3 text-footnote text-danger">{error}</p>}
-            <button
-              type="submit"
-              disabled={!!busy || !input.trim()}
-              className="mt-5 min-h-12 w-full rounded-xl bg-accent-fill text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
+            <ListGroup
+              heading={<label htmlFor="steam-profile">Your Steam profile</label>}
+              footnote={
+                <>
+                  Your profile&rsquo;s &ldquo;Game details&rdquo; must be Public in Steam&rsquo;s privacy settings. Linking sets
+                  your games&rsquo; hours to your Steam totals and logs your last two weeks of play (the only history Steam
+                  shares); play after that is logged as it happens.
+                </>
+              }
             >
+              <div className="form-row" data-text="">
+                <input
+                  id="steam-profile"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="Profile URL, custom name, or Steam ID"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  className="form-value"
+                />
+              </div>
+            </ListGroup>
+            {error && <p role="alert" className="form-foot text-danger">{error}</p>}
+            <button type="submit" disabled={!!busy || !input.trim()} className="btn btn-prominent btn-large mt-6 w-full">
               {busy === "link" ? "Linking…" : "Link Steam"}
             </button>
           </form>
@@ -404,28 +374,31 @@ export function SteamSuggestions({ userId }: { userId: string }) {
   }
 
   return (
-    <section aria-labelledby="steam-heading" className="mt-8 rounded-2xl bg-surface p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="steam-heading" className="font-display text-xl font-bold text-ink">Playing on Steam</h2>
-        <button type="button" onClick={openSteam} className="min-h-11 px-2 text-subhead text-accent hover:text-accent-hover">Steam settings</button>
-      </div>
-      <p className="mb-3 text-footnote text-muted">Played lately, not in your library yet.</p>
-      <ul className="divide-y divide-line">
+    <section aria-labelledby="steam-heading" className="mt-7 lg:mt-9">
+      <SectionHeading
+        id="steam-heading"
+        className="mb-1"
+        trailing={<button type="button" onClick={openSteam} className="btn-plain">Steam settings</button>}
+      >
+        Playing on Steam
+      </SectionHeading>
+      <p className="type-secondary mb-3">Played lately, not in your library yet.</p>
+      <ul className="list-group">
         {rows.slice(0, 5).map((game) => (
-          <li key={game.appid} className="flex items-center gap-3 py-2.5">
-            <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-md bg-ivory">
+          <li key={game.appid} className="list-row list-row-poster">
+            <span className="relative h-15 w-10 shrink-0 overflow-hidden rounded-thumb shadow-poster">
               <CoverImage src={steamCover(game.appid)} title={game.name} sizes="40px" />
-            </div>
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-subhead font-semibold text-ink">{game.name}</p>
-              <p className="text-footnote text-muted">{formatMinutes(game.minutes)} played</p>
+              <p className="line-clamp-2 font-semibold">{game.name}</p>
+              <p className="type-secondary">{formatMinutes(game.minutes)} played</p>
             </div>
             <button
               type="button"
               onClick={() => hide(game)}
               disabled={busy === game.appid}
               aria-label={`Hide ${game.name}`}
-              className="min-h-11 px-2 text-subhead text-muted hover:text-ink disabled:opacity-50"
+              className="btn-plain px-1.5 text-muted hover:text-ink active:text-ink"
             >
               Hide
             </button>
@@ -434,7 +407,7 @@ export function SteamSuggestions({ userId }: { userId: string }) {
               onClick={() => add(game)}
               disabled={busy === game.appid}
               aria-label={`Add ${game.name}`}
-              className="min-h-11 rounded-full bg-ivory px-4 text-subhead font-medium text-accent hover:bg-line disabled:opacity-50"
+              className={ROW_BUTTON}
             >
               Add
             </button>

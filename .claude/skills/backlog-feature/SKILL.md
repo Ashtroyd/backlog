@@ -49,17 +49,23 @@ files that hand off to a client component (`[section]/page.tsx` →
 
 ## UI vocabulary
 
-Tokens are in `src/app/globals.css` (Apple-style roles, light and dark):
-`paper`, `surface`, `ivory`, `ink`, `body`, `muted`, `line`, `line-strong`,
-`accent` (+ `-hover`, `-soft`), `star`, `sage` (+ `-soft`), `danger`. Use them
-as Tailwind colours (`bg-surface`, `text-muted`, `border-line`) — never raw
-hex. Small text uses the Apple sizes in `@theme`: `text-caption2` (11px),
-`text-footnote` (13px), `text-subhead` (15px) — prefer them over `text-xs`/
-`text-[13px]`. Larger text uses Tailwind's `text-base`, `text-lg`, `text-3xl`….
-`text-body` is the body **colour**, not a size. Fonts: `font-sans`
-(default), `font-display` for big headings, `font-brand` (serif) for the
-wordmark and editorial moments. Radii in use: `rounded-full` (pills,
-avatars), `rounded-xl`/`rounded-2xl` (cards, sheets), `rounded-lg` (inputs).
+Tokens are in `src/app/globals.css` (Apple roles, light and dark). Backgrounds:
+`page`, `group` (rows on the page), `sheet`, `fill` (fields, grey buttons),
+`fill-strong`, `raised` (chosen segment). Text: `ink`, `body`, `muted`, and
+`accent` for orange words you can tap. Also `accent-icon`, `accent-fill`
+(behind white text), `line`, `bar` and `bar-strong` (charts, progress), `star`,
+`star-empty`, `done`, `danger`, `badge`, `--switch-on`. Use them as Tailwind colours
+(`bg-group`, `text-muted`), never raw hex. `paper`, `surface`, `ivory`, `sage`,
+`accent-soft` and `sage-soft` are earlier names for the same neutral roles;
+don't use them in new code.
+
+Text styles are the `type-*` classes; small one-off sizes are `text-caption2`
+(11px), `text-footnote` (13px) and `text-subhead` (15px). `text-body` is a
+**colour**. The font is `--font` in `globals.css`: San Francisco
+on Apple devices (`<html data-apple>`, set in `layout.tsx`), Inter from `src/app/fonts` elsewhere. Radii:
+`rounded-group`, `rounded-field`, `rounded-seg`, `rounded-poster`,
+`rounded-poster-lg`, `rounded-thumb`; `rounded-full` for buttons and avatars.
+Shared buttons, rows, fields and headers are listed in `building-backlog-ui`.
 
 Covers go through `<CoverImage>`; new image hosts need adding to
 `next.config.ts` `images.remotePatterns`. Ratings use `<StarRating>`.

@@ -7,12 +7,23 @@ import { formatDate, todayISODate } from "@/lib/format";
 import { episodeLabel, nextWatchEpisodes, type WatchEpisode, type WatchInput, type WatchSession } from "@/lib/watch-history";
 import type { BacklogItem } from "@/lib/types";
 import { useEpisodeCatalogue } from "@/lib/use-episode-catalogue";
+import { ListGroup } from "./ui/List";
+import { PullDown } from "./ui/Controls";
 
-const inputClass = "min-h-11 rounded-lg border border-line bg-surface px-3 text-subhead text-ink focus-visible:outline-2 focus-visible:outline-accent";
+/** A number at the end of a row, without the browser's arrows, which push it off centre. */
+export const numberField =
+  "value-field [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
-export function EpisodeTracker({ item, disabled, onTrack }: {
+/**
+ * Where you are in a show, the "Watched tonight" form and the watch history.
+ * On its own the form is the job, so its button is the filled one. The title
+ * sheet passes `children` to place the three parts itself; `place` is then a
+ * bare row for the first group, and logging is a plain row.
+ */
+export function EpisodeTracker({ item, disabled, onTrack, children }: {
   item: BacklogItem; disabled: boolean;
   onTrack: (patch: UpdatePatch, progress: number) => Promise<{ error: string | null }>;
+  children?: (parts: { place: React.ReactNode; form: React.ReactNode; history: React.ReactNode }) => React.ReactNode;
 }) {
   const { session } = useAuth();
   const userId = session?.user.id;
@@ -91,72 +102,83 @@ export function EpisodeTracker({ item, disabled, onTrack }: {
     finally { saving.current = false; setBusy(false); }
   }
 
-  return <section aria-label="Episode tracking" className="mt-6 rounded-xl border border-line bg-ivory/70">
-    <div className="border-b border-line px-4 py-4">
-      <p className="text-footnote uppercase tracking-wide text-muted">Your place</p>
-      <p className="mt-1 text-lg font-medium text-ink">{next ? `Up next · ${episodeLabel(next)}` : total && progress >= total ? "Caught up" : `Up next · Episode ${progress + 1}`}</p>
-      {next?.title && <p className="text-subhead text-muted">{next.title}</p>}
-      <p className="mt-1 text-footnote text-muted">{last ? `Last watched · ${episodeLabel(last)} · ` : ""}{progress} episodes watched</p>
-      {item.media_type === "series" && !catalogue?.length && <p className="mt-1 text-footnote text-muted">{catalogueLoading ? "Loading season details…" : "Season details unavailable. You can still log by episode count."}</p>}
+  const logLabel = busy ? "Saving…" : rewatch ? "Log rewatch" : `Log ${episodes.length || 1} ${episodes.length <= 1 ? "episode" : "episodes"}`;
+  const rangeLine = validation ?? (range && `${range}${rewatch ? " · rewatch, keeps your current place" : ""}`);
+  const messages = (disabled && !busy) || error || notice ? <>
+    {disabled && !busy && <p>Save or discard your other edits before logging episodes.</p>}
+    {error && <p role="alert" className="text-danger">{error}</p>}
+    {notice && <p role="status" className="text-done">{notice}</p>}
+  </> : null;
+
+  const place = <div className="list-row py-3">
+    <div className="min-w-0">
+      <p className="font-semibold">{next ? `Up next · ${episodeLabel(next)}` : total && progress >= total ? "Caught up" : `Up next · Episode ${progress + 1}`}</p>
+      {next?.title && <p className="type-secondary">{next.title}</p>}
+      <p className="type-footnote mt-px">{last ? `Last watched · ${episodeLabel(last)} · ` : ""}{progress} episodes watched</p>
+      {item.media_type === "series" && !catalogue?.length && <p className="type-footnote mt-px">{catalogueLoading ? "Loading season details…" : "Season details unavailable. You can still log by episode count."}</p>}
     </div>
-    <div className="space-y-3 px-4 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-subhead font-semibold text-ink">Watched tonight</h3>
-        <label className="flex min-h-11 items-center gap-2 text-subhead text-muted">
-          <input type="checkbox" checked={rewatch} disabled={blocked || progress < 1} onChange={(event) => { setRewatch(event.target.checked); setError(null); }} className="accent-accent" /> Rewatch
-        </label>
-      </div>
-      <div className="flex flex-wrap gap-3">
-        {!(rewatch && catalogue?.length) && <label className="flex min-w-0 flex-1 flex-col gap-1 text-footnote text-muted">{rewatch ? "Episode to rewatch" : "Episodes watched"}
-          <input className={`${inputClass} w-full`} type="number" inputMode="numeric" min={1} max={rewatch ? progress : Math.min(100, total ? Math.max(0, total - progress) : 100)} step={1}
-            value={rewatch ? rewatchOrdinal : count} disabled={blocked} onChange={(event) => rewatch ? setRewatchOrdinal(event.target.value) : setCount(event.target.value)} />
-        </label>}
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-footnote text-muted">Watched on
-          <input className={`${inputClass} w-full min-w-0`} type="date" value={date} max={todayISODate()} disabled={blocked} onChange={(event) => setDate(event.target.value)} />
-        </label>
-      </div>
-      {!!catalogue?.length && <label className="flex flex-col gap-1 text-footnote text-muted">{rewatch ? "Choose an episode" : "Last episode watched"}
-        <select aria-label={rewatch ? "Choose an episode" : "Last episode watched"} className={`${inputClass} w-full`} value={rewatch ? rewatchOrdinal : String(progress + Number(count))} disabled={blocked}
+  </div>;
+
+  const form = <div>
+    <ListGroup heading="Watched tonight" footnote={rangeLine || messages ? <>{rangeLine && <p>{rangeLine}</p>}{messages}</> : undefined}>
+      <label className="form-row">
+        <span className="form-label">Rewatch</span>
+        <input type="checkbox" className="switch" checked={rewatch} disabled={blocked || progress < 1} onChange={(event) => { setRewatch(event.target.checked); setError(null); }} />
+      </label>
+      {!(rewatch && catalogue?.length) && <label className="form-row">
+        <span className="form-label">{rewatch ? "Episode to rewatch" : "Episodes watched"}</span>
+        <input className={numberField} type="number" inputMode="numeric" min={1} max={rewatch ? progress : Math.min(100, total ? Math.max(0, total - progress) : 100)} step={1}
+          value={rewatch ? rewatchOrdinal : count} disabled={blocked} onChange={(event) => rewatch ? setRewatchOrdinal(event.target.value) : setCount(event.target.value)} />
+      </label>}
+      <label className="form-row">
+        <span className="form-label">Watched on</span>
+        <input className="value-field" type="date" value={date} max={todayISODate()} disabled={blocked} onChange={(event) => setDate(event.target.value)} />
+      </label>
+      {!!catalogue?.length && <label className="form-row flex-nowrap">
+        <span className="form-label max-w-[45%] shrink-0">{rewatch ? "Choose an episode" : "Last episode watched"}</span>
+        <PullDown aria-label={rewatch ? "Choose an episode" : "Last episode watched"} value={!rewatch && !episodes.length ? "" : rewatch ? rewatchOrdinal : String(progress + Number(count))} disabled={blocked}
           onChange={(event) => rewatch ? setRewatchOrdinal(event.target.value) : setCount(String(Number(event.target.value) - progress))}>
           <option value="" disabled>Choose an episode</option>
           {[...new Set(catalogue.map((episode) => episode.season))].map((season) => <optgroup key={season ?? "unknown"} label={season == null ? "Episodes" : `Season ${season}`}>
             {catalogue.filter((episode) => episode.season === season && (rewatch ? episode.ordinal <= progress : episode.ordinal > progress && episode.ordinal <= progress + 100))
               .map((episode) => <option key={episode.ordinal} value={episode.ordinal}>{episodeLabel(episode)}{episode.title ? ` · ${episode.title}` : ""}</option>)}
           </optgroup>)}
-        </select>
+        </PullDown>
       </label>}
-      {range && !validation && <p className="text-subhead text-ink">{range}{rewatch ? " · rewatch, keeps your current place" : ""}</p>}
-      {validation && <p className="text-footnote text-muted">{validation}</p>}
-      <button type="button" onClick={() => void log()} disabled={blocked || !!validation}
-        className="min-h-11 w-full rounded-lg bg-accent-fill px-4 text-subhead font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50">
-        {busy ? "Saving…" : rewatch ? "Log rewatch" : `Log ${episodes.length || 1} ${episodes.length <= 1 ? "episode" : "episodes"}`}
-      </button>
-      {disabled && !busy && <p className="text-footnote text-muted">Save or discard your other edits before logging episodes.</p>}
-      {error && <p role="alert" className="text-subhead text-red-700">{error}</p>}
-      {notice && <p role="status" className="text-subhead text-accent">{notice}</p>}
-    </div>
-    <div className="border-t border-line px-4 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-subhead font-semibold text-ink">Watch history</h3><span className="text-footnote text-muted">Only you can see this</span>
+      {children && <button type="button" onClick={() => void log()} disabled={blocked || !!validation}
+        className="form-action justify-center font-semibold">{logLabel}</button>}
+    </ListGroup>
+    {!children && <button type="button" onClick={() => void log()} disabled={blocked || !!validation} className="btn btn-prominent btn-large mt-4 w-full">{logLabel}</button>}
+  </div>;
+
+  const loadOlder = historyState === "ready" && sessions.length >= limit;
+  const history = <ListGroup as="ul" heading="Watch history" trailing="Only you can see this">
+    {historyState === "loading" && <li className="list-row text-muted" role="status">Loading watch history…</li>}
+    {historyState === "error" && <li className="list-row" role="alert"><span className="min-w-0 flex-1">Couldn’t load watch history.</span> <button type="button" onClick={() => { setHistoryState("loading"); setRevision((value) => value + 1); }} className="btn-plain">Try again</button></li>}
+    {historyState === "ready" && sessions.length === 0 && <li className="list-row type-secondary py-3">Your next watch goes here. Existing progress has no recorded watch dates.</li>}
+    {historyState === "ready" && sessions.map((log, index) => <li key={log.id} className="list-row items-start py-3">
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{historyLabel(log.episodes[0])}{log.episodes.length > 1 ? ` → ${historyLabel(log.episodes.at(-1)!)}` : ""}{log.is_rewatch ? " · Rewatch" : ""}</p>
+        <p className="type-secondary">{formatDate(log.watched_on)} · {log.episodes.length} {log.episodes.length === 1 ? "episode" : "episodes"}</p>
+        {log.episodes.length === 1 && log.episodes[0].title && <p className="type-footnote mt-px">{log.episodes[0].title}</p>}
+        {log.episodes.length > 1 && <details className="group/eps type-footnote -mb-2.5">
+          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 pr-3 lg:min-h-8 [&::-webkit-details-marker]:hidden">
+            <span aria-hidden className="border-y-4 border-l-[6px] border-y-transparent border-l-current group-open/eps:rotate-90 motion-safe:transition-transform" />
+            View episodes
+          </summary>
+          <ul className="pb-2">{log.episodes.map((episode) => <li key={episode.ordinal} className="py-1">{historyLabel(episode)}{episode.title ? ` · ${episode.title}` : ""}</li>)}</ul>
+        </details>}
       </div>
-      {historyState === "loading" && <p role="status" className="mt-2 text-subhead text-muted">Loading watch history…</p>}
-      {historyState === "error" && <p role="alert" className="mt-2 text-subhead text-muted">Couldn’t load watch history. <button type="button" onClick={() => { setHistoryState("loading"); setRevision((value) => value + 1); }} className="min-h-11 text-accent underline">Try again</button></p>}
-      {historyState === "ready" && sessions.length === 0 && <p className="mt-2 text-subhead text-muted">Your next watch goes here. Existing progress has no recorded watch dates.</p>}
-      {historyState === "ready" && <ol className="mt-2 divide-y divide-line">
-        {sessions.map((log, index) => <li key={log.id} className="py-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-subhead text-ink">{historyLabel(log.episodes[0])}{log.episodes.length > 1 ? ` → ${historyLabel(log.episodes.at(-1)!)}` : ""}{log.is_rewatch ? " · Rewatch" : ""}</p>
-              <p className="text-footnote text-muted">{formatDate(log.watched_on)} · {log.episodes.length} {log.episodes.length === 1 ? "episode" : "episodes"}</p>
-            </div>
-            {index === 0 && <button type="button" disabled={blocked || progress !== log.progress_after} onClick={() => void undo(log)} className="min-h-11 shrink-0 px-2 text-subhead text-accent disabled:opacity-40" aria-label="Undo latest watch log">Undo</button>}
-          </div>
-          {log.episodes.length === 1 && log.episodes[0].title && <p className="text-footnote text-muted">{log.episodes[0].title}</p>}
-          {log.episodes.length > 1 && <details className="mt-1 text-footnote text-muted"><summary className="cursor-pointer py-2">View episodes</summary><ul>{log.episodes.map((episode) => <li key={episode.ordinal} className="py-1">{historyLabel(episode)}{episode.title ? ` · ${episode.title}` : ""}</li>)}</ul></details>}
-        </li>)}
-      </ol>}
-      {historyState === "ready" && sessions.length >= limit && <button type="button" onClick={() => setLimit((value) => value + 20)} className="min-h-11 text-subhead text-accent">Show older logs</button>}
-    </div>
+      {index === 0 && <button type="button" disabled={blocked || progress !== log.progress_after} onClick={() => void undo(log)} className="btn-plain" aria-label="Undo latest watch log">Undo</button>}
+    </li>)}
+    {loadOlder && <li><button type="button" onClick={() => setLimit((value) => value + 20)} className="list-row text-accent">Show older logs</button></li>}
+  </ListGroup>;
+
+  if (children) return children({ place, form, history });
+  return <section aria-label="Episode tracking" className="mt-6 space-y-6">
+    <ListGroup>{place}</ListGroup>
+    {form}
+    {history}
   </section>;
 }
 

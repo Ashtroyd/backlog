@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/lib/backlog-store";
 import { openCommandPalette } from "@/lib/command-palette-bus";
 import { shiftMonth } from "@/lib/diary";
-import { recapLabel } from "@/lib/recap-month";
 import {
   addDays,
   buildCalendar,
@@ -19,13 +17,16 @@ import { SECTION_BY_MEDIA, SECTION_SLUGS, SECTIONS } from "@/lib/sections";
 import type { MediaType } from "@/lib/types";
 import { useReleases } from "@/lib/use-releases";
 import { CoverImage } from "./CoverImage";
-import { ChevronLeftIcon, ChevronRightIcon } from "./icons";
-import { MonthGrid } from "./MonthGrid";
+import { DayGroup, MONTH_COLUMNS, MONTH_STICKY, MonthGrid, MonthStepper } from "./MonthGrid";
+import { Segmented, WordFilter } from "./ui/Controls";
+import { EmptyState, Notice } from "./ui/Feedback";
+import { ListRow } from "./ui/List";
+import { PageHeader } from "./ui/PageHeader";
 
 type View = "upcoming" | "month";
-const VIEWS: { key: View; label: string }[] = [
-  { key: "upcoming", label: "Upcoming" },
-  { key: "month", label: "Month" },
+const VIEWS: { value: View; label: string }[] = [
+  { value: "upcoming", label: "Upcoming" },
+  { value: "month", label: "Month" },
 ];
 /** Upcoming opens on this many days; a long-running weekly show would fill months of rows. */
 const FIRST_DAYS = 45;
@@ -35,7 +36,7 @@ const itemHref = (item: CalendarEvent["item"]) => `/${SECTION_BY_MEDIA[item.medi
 
 function Badge({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-caption2 font-semibold text-ink">{children}</span>
+    <span className="flex h-5 items-center rounded-md bg-fill px-1.5 text-caption2 font-semibold text-ink">{children}</span>
   );
 }
 
@@ -52,19 +53,18 @@ function Row({
 }) {
   return (
     <li>
-      <Link href={itemHref(item)} className="flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-ivory/60">
-        <div className="relative aspect-[2/3] w-11 shrink-0 overflow-hidden rounded-md bg-ivory">
-          <CoverImage src={item.cover_url} title={item.title} sizes="44px" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-subhead font-medium leading-snug text-ink">{item.title}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote tabular-nums text-muted">
+      <ListRow
+        href={itemHref(item)}
+        poster={<CoverImage src={item.cover_url} title={item.title} sizes="40px" />}
+        title={<span className="line-clamp-2 whitespace-normal">{item.title}</span>}
+        detail={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
             {detail}
             {badges?.map((b) => <Badge key={b}>{b}</Badge>)}
-          </p>
-        </div>
-        {when}
-      </Link>
+          </span>
+        }
+        trailing={when}
+      />
     </li>
   );
 }
@@ -85,7 +85,7 @@ function EventRow({ event }: { event: CalendarEvent }) {
       detail={film ? `${type[0].toUpperCase()}${type.slice(1)} release` : event.detail}
       badges={badges}
       when={event.at && (
-        <time dateTime={event.at} className="shrink-0 text-footnote font-medium tabular-nums text-ink">
+        <time dateTime={event.at} className="type-secondary tabular-nums text-ink">
           {new Date(event.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
         </time>
       )}
@@ -93,55 +93,37 @@ function EventRow({ event }: { event: CalendarEvent }) {
   );
 }
 
-function DayList({ days, today }: { days: CalendarDay[]; today: string }) {
-  return days.map((day) => (
-    <section key={day.date} aria-labelledby={`release-${day.date}`}>
-      <h2 id={`release-${day.date}`} className="mb-2 text-subhead font-semibold text-ink">
-        {dayHeading(day.date, today)}
-      </h2>
-      <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface">
-        {day.events.map((event) => <EventRow key={event.key} event={event} />)}
-      </ul>
-    </section>
+function DayList({ days, today, trailing }: { days: CalendarDay[]; today: string; trailing?: React.ReactNode }) {
+  return days.map((day, i) => (
+    <DayGroup key={day.date} id={`release-${day.date}`} heading={dayHeading(day.date, today)} trailing={i === 0 && trailing}>
+      {day.events.map((event) => <EventRow key={event.key} event={event} />)}
+    </DayGroup>
   ));
 }
 
 function VagueList({ events }: { events: VagueEvent[] }) {
   if (!events.length) return null;
   return (
-    <section aria-labelledby="release-vague">
-      <h2 id="release-vague" className="mb-2 text-subhead font-semibold text-ink">No exact date yet</h2>
-      <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface">
-        {events.map((e) => (
-          <Row key={e.key} item={e.item} detail={e.label === "No date yet" ? "Announced" : `Expected ${e.label}`} />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function Empty({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl bg-surface p-6">
-      <p className="font-display text-lg font-bold text-ink">{title}</p>
-      <p className="mt-1 text-subhead text-muted">{body}</p>
-      {children}
-    </div>
+    <DayGroup id="release-vague" heading="No exact date yet">
+      {events.map((e) => (
+        <Row key={e.key} item={e.item} detail={e.label === "No date yet" ? "Announced" : `Expected ${e.label}`} />
+      ))}
+    </DayGroup>
   );
 }
 
 function Loading() {
   return (
-    <div role="status" className="space-y-5">
+    <div role="status" className="max-w-[41rem] space-y-6">
       <span className="sr-only">Loading your calendar…</span>
       {[2, 1, 2].map((rows, i) => (
         <div key={i} aria-hidden className="motion-safe:animate-pulse">
-          <div className="mb-2 h-5 w-28 rounded bg-ivory" />
-          <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface">
+          <div className="mb-2 h-5 w-28 rounded bg-fill" />
+          <div className="list-group">
             {Array.from({ length: rows }, (_, n) => (
-              <div key={n} className="flex items-center gap-3 px-4 py-3">
-                <div className="aspect-[2/3] w-11 rounded-md bg-ivory" />
-                <div className="flex-1 space-y-2"><div className="h-4 w-2/3 rounded bg-ivory" /><div className="h-3 w-1/4 rounded bg-ivory" /></div>
+              <div key={n} className="list-row list-row-poster">
+                <div className="h-15 w-10 rounded-thumb bg-fill" />
+                <div className="flex-1 space-y-2"><div className="h-4 w-2/3 rounded bg-fill" /><div className="h-3 w-1/4 rounded bg-fill" /></div>
               </div>
             ))}
           </div>
@@ -151,7 +133,7 @@ function Loading() {
   );
 }
 
-function MonthView({ days, today }: { days: CalendarDay[]; today: string }) {
+function MonthView({ days, today, vague }: { days: CalendarDay[]; today: string; vague: React.ReactNode }) {
   const thisMonth = today.slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
   const [selected, setSelected] = useState<string | null>(null);
@@ -161,20 +143,13 @@ function MonthView({ days, today }: { days: CalendarDay[]; today: string }) {
   const ahead = shiftMonth(thisMonth, MONTHS_AHEAD);
   const furthest = days.at(-1)?.date.slice(0, 7) ?? ahead;
   const lastMonth = furthest > ahead ? furthest : ahead;
-  const go = (by: number) => { setMonth((m) => shiftMonth(m, by)); setSelected(null); };
-  const arrow = "flex h-11 w-11 items-center justify-center rounded-full text-accent hover:bg-ivory disabled:opacity-30";
+  const wholeMonth = selected && (
+    <button type="button" onClick={() => setSelected(null)} className="btn-plain">Show the whole month</button>
+  );
   return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={() => go(-1)} disabled={month <= thisMonth} aria-label="Previous month" className={arrow}>
-          <ChevronLeftIcon className="h-5 w-5" />
-        </button>
-        <p className="min-w-40 text-center font-display text-xl font-bold text-ink" aria-live="polite">{recapLabel(month)}</p>
-        <button type="button" onClick={() => go(1)} disabled={month >= lastMonth} aria-label="Next month" className={arrow}>
-          <ChevronRightIcon className="h-5 w-5" />
-        </button>
-      </div>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
+    <div className={MONTH_COLUMNS}>
+      <div className={`space-y-2 ${MONTH_STICKY}`}>
+        <MonthStepper month={month} onChange={(m) => { setMonth(m); setSelected(null); }} min={thisMonth} max={lastMonth} />
         <MonthGrid
           month={month}
           days={inMonth.map((d) => ({ date: d.date, count: d.events.length, title: d.events[0].item.title, coverUrl: d.events[0].item.cover_url }))}
@@ -185,14 +160,14 @@ function MonthView({ days, today }: { days: CalendarDay[]; today: string }) {
           noun={["release", "releases"]}
           dayLabel={(d) => dayHeading(d, today)}
         />
-        <div className="min-w-0 space-y-5">
-          {selected && (
-            <button type="button" onClick={() => setSelected(null)} className="min-h-11 text-subhead font-medium text-accent">
-              Show the whole month
-            </button>
-          )}
-          {shown.length ? <DayList days={shown} today={today} /> : <Empty title="A quiet month." body="Nothing from your library has a date in this month yet." />}
-        </div>
+      </div>
+      <div className="min-w-0 space-y-6 lg:pt-1.5">
+        {shown.length ? (
+          <DayList days={shown} today={today} trailing={wholeMonth} />
+        ) : (
+          <EmptyState title="A quiet month." action={wholeMonth}>Nothing from your library has a date in this month yet.</EmptyState>
+        )}
+        {vague}
       </div>
     </div>
   );
@@ -216,10 +191,9 @@ function CalendarContent({ userId }: { userId: string }) {
 
   if (error) {
     return (
-      <div role="status" className="rounded-2xl bg-surface p-6">
-        <p className="text-subhead text-body">Your calendar couldn’t load. Check your connection and try again.</p>
-        <button type="button" onClick={retry} className="mt-4 min-h-11 rounded-full bg-accent-fill px-5 text-subhead font-semibold text-white hover:bg-accent-fill-hover">Retry</button>
-      </div>
+      <Notice kind="error" action={<button type="button" onClick={retry} className="btn">Retry</button>}>
+        Your calendar couldn’t load. Check your connection and try again.
+      </Notice>
     );
   }
   if (!calendar || (checking && !calendar.days.length && !calendar.vague.length)) return <Loading />;
@@ -234,84 +208,64 @@ function CalendarContent({ userId }: { userId: string }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Calendar view" className="flex w-full rounded-[10px] bg-ivory p-0.5 sm:w-64">
-          {VIEWS.map((v) => (
-            <button
-              key={v.key}
-              type="button"
-              aria-pressed={view === v.key}
-              onClick={() => setView(v.key)}
-              className={`min-h-11 flex-1 rounded-lg px-2 text-footnote font-medium transition-colors sm:min-h-9 ${
-                view === v.key ? "bg-surface font-semibold text-ink shadow-sm" : "text-muted hover:text-ink"
-              }`}
-            >
-              {v.label}
-            </button>
-          ))}
+      <div className="space-y-3">
+        <div className="space-y-2 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-2 lg:space-y-0">
+          <Segmented label="Calendar view" role="pressed" options={VIEWS} value={view} onChange={setView} className="lg:w-60 lg:shrink-0" />
+          {types.length > 1 && (
+            <WordFilter
+              label="Filter by type"
+              options={[{ value: "all", label: "All" }, ...types.map((s) => ({ value: s.mediaType, label: s.label }))]}
+              value={active ?? "all"}
+              onChange={(v) => setType(v === "all" ? null : v)}
+              className="lg:min-w-0 lg:flex-[1_1_18rem]"
+            />
+          )}
         </div>
-        {types.length > 1 && (
-          <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-2">
-            {[{ mediaType: null, label: "All" }, ...types].map((s) => (
-              <button
-                key={s.label}
-                type="button"
-                aria-pressed={active === s.mediaType}
-                onClick={() => setType(s.mediaType)}
-                className={`min-h-11 rounded-full px-4 text-footnote font-medium transition-colors sm:min-h-9 ${
-                  active === s.mediaType ? "bg-ink text-paper" : "bg-ivory text-ink hover:bg-line"
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 has-[>p:empty]:hidden">
+          <p role="status" className="type-footnote empty:hidden">
+            {checking
+              ? "Checking for new dates…"
+              : failed > 0
+                ? `Couldn’t check ${failed} ${failed === 1 ? "title" : "titles"} just now, so some dates may be missing.`
+                : ""}
+          </p>
+          {!checking && failed > 0 && (
+            <button type="button" onClick={retry} className="btn-plain text-footnote">Try again</button>
+          )}
+        </div>
       </div>
 
-      <p role="status" className="text-footnote text-muted empty:hidden">
-        {checking
-          ? "Checking for new dates…"
-          : failed > 0
-            ? `Couldn’t check ${failed} ${failed === 1 ? "title" : "titles"} just now, so some dates may be missing.`
-            : ""}
-      </p>
-      {!checking && failed > 0 && (
-        <button type="button" onClick={retry} className="-mt-4 min-h-11 text-subhead font-medium text-accent">Try again</button>
-      )}
-
       {view === "month" ? (
-        <>
-          <MonthView days={days} today={today} />
-          <VagueList events={vague} />
-        </>
+        <div className="@container">
+          <MonthView days={days} today={today} vague={<VagueList events={vague} />} />
+        </div>
       ) : (
-        <div className="max-w-2xl space-y-6">
+        <div className="max-w-[41rem] space-y-6">
           {!upcoming.length && (
-            <Empty
+            <EmptyState
               title="Nothing dated yet."
-              body={vague.length
-                ? "The titles below are on their way but don’t have an exact day."
-                : "Add shows you’re watching, or films and games that aren’t out yet, and their dates appear here."}
-            >
-              {!vague.length && (
-                <button type="button" onClick={() => openCommandPalette()} className="mt-4 min-h-11 rounded-full bg-accent-fill px-5 text-subhead font-semibold text-white hover:bg-accent-fill-hover">
+              action={!vague.length && (
+                <button type="button" onClick={() => openCommandPalette()} className="btn btn-prominent">
                   Find something to add
                 </button>
               )}
-            </Empty>
+            >
+              {vague.length
+                ? "The titles below are on their way but don’t have an exact day."
+                : "Add shows you’re watching, or films and games that aren’t out yet, and their dates appear here."}
+            </EmptyState>
           )}
           <DayList days={showAll ? upcoming : near} today={today} />
           {hasMore && !showAll && (
-            <button type="button" onClick={() => setShowAll(true)} className="min-h-11 rounded-full bg-ivory px-5 text-subhead font-medium text-ink hover:bg-line">
-              Show later releases
-            </button>
+            <div className="flex justify-center">
+              <button type="button" onClick={() => setShowAll(true)} className="btn">Show later releases</button>
+            </div>
           )}
           <VagueList events={vague} />
         </div>
       )}
 
-      <p className="text-footnote text-muted">
+      <p className="type-footnote">
         Times are in your time zone. Dates from TVMaze, AniList, Steam and Wikidata.
       </p>
     </div>
@@ -321,11 +275,12 @@ function CalendarContent({ userId }: { userId: string }) {
 export function ReleaseCalendar() {
   const { session } = useAuth();
   return (
-    <div className="space-y-6 pb-8 pt-10 sm:pt-12">
-      <header>
-        <h1 className="font-display text-4xl font-bold tracking-tight text-ink">Calendar</h1>
-        <p className="mt-1 text-subhead text-muted">New episodes, films and games from your library, day by day.</p>
-      </header>
+    <div className="space-y-5 pb-8">
+      <PageHeader
+        title="Calendar"
+        subtitle="New episodes, films and games from your library, day by day."
+        back={{ label: "Back to Up Next", href: "/" }}
+      />
       {session && <CalendarContent key={session.user.id} userId={session.user.id} />}
     </div>
   );

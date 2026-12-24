@@ -7,8 +7,9 @@ import { formatMinutes } from "@/lib/diary";
 import { todayISODate } from "@/lib/format";
 import { Modal } from "./Modal";
 import { StarRating } from "./StarRating";
-import { XIcon } from "./icons";
-import { Switch } from "./EditUpNextSheet";
+import { Segmented } from "./ui/Controls";
+import { ListGroup } from "./ui/List";
+import { SheetBar } from "./ui/SheetBar";
 
 const QUICK_MINUTES = [30, 60, 90, 120, 180];
 
@@ -76,126 +77,105 @@ export function LogSheet({
 
   return (
     <Modal open onClose={() => { if (!saving) onClose(); }} sheet>
-      <form onSubmit={submit} className="px-5 py-6 sm:px-7">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="font-display text-2xl font-bold text-ink">{heading}</h2>
-            <p className="mt-1 truncate text-subhead text-muted">{item.title}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            aria-label="Close log"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-ivory disabled:opacity-50"
-          >
-            <XIcon className="h-5 w-5" />
-          </button>
-        </div>
+      <SheetBar title={heading} onClose={onClose} closeLabel="Close log" closeDisabled={saving} />
+      <form onSubmit={submit} className="px-4 pb-6 lg:px-6">
+        <p className="type-footnote truncate px-4 pb-3">{item.title}</p>
 
-        <div className="mt-5 divide-y divide-line overflow-hidden rounded-xl bg-ivory">
-          <label className="flex min-h-12 items-center justify-between gap-3 px-4">
-            <span className="text-subhead text-ink">Date</span>
+        <ListGroup>
+          <label className="form-row">
+            <span className="form-label">Date</span>
             <input
               type="date"
               value={loggedOn}
               max={today}
               required
               onChange={(e) => setLoggedOn(e.target.value)}
-              className="min-h-9 rounded-lg bg-surface px-2 text-subhead text-ink"
+              className="value-field"
             />
           </label>
 
-          {isGame ? (
-            <fieldset className="px-4 py-3">
-              <legend className="sr-only">Time played</legend>
-              <p className="text-subhead text-ink" aria-hidden>Time played</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {QUICK_MINUTES.map((m) => {
-                  const on = !customMinutes.trim() && minutes === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => { setCustomMinutes(""); setMinutes(on ? null : m); }}
-                      className={`min-h-9 rounded-full px-3 text-footnote font-medium transition-colors ${
-                        on ? "bg-ink text-paper" : "bg-surface text-body hover:bg-line"
-                      }`}
-                    >
-                      {formatMinutes(m)}
-                    </button>
-                  );
-                })}
-                <label className="flex min-h-9 items-center gap-1 rounded-full bg-surface pl-3 pr-2 text-footnote text-body">
-                  <input
-                    inputMode="numeric"
-                    value={customMinutes}
-                    onChange={(e) => setCustomMinutes(e.target.value.replace(/[^\d]/g, ""))}
-                    placeholder="Other"
-                    aria-label="Minutes played"
-                    aria-invalid={minutesInvalid}
-                    className="w-12 bg-transparent text-center tabular-nums text-ink outline-none placeholder:text-muted"
-                  />
-                  min
-                </label>
-              </div>
-              {minutesInvalid && <p className="mt-2 text-footnote text-danger">Enter between 1 and 1,440 minutes.</p>}
-            </fieldset>
-          ) : null}
+          {isGame && (
+            <div className="form-row block py-3">
+              <p aria-hidden>Time played</p>
+              <Segmented
+                role="pressed"
+                label="Time played"
+                options={QUICK_MINUTES.map((m) => ({ value: String(m), label: formatMinutes(m) }))}
+                value={customMinutes.trim() ? "" : String(minutes ?? "")}
+                onChange={(v) => {
+                  const same = !customMinutes.trim() && minutes === Number(v);
+                  setCustomMinutes("");
+                  setMinutes(same ? null : Number(v));
+                }}
+                className="mt-2.5"
+              />
+            </div>
+          )}
+          {isGame && (
+            <label className="form-row">
+              <span className="form-label">Other</span>
+              <span className="flex items-center gap-2 text-muted">
+                <input
+                  inputMode="numeric"
+                  value={customMinutes}
+                  onChange={(e) => setCustomMinutes(e.target.value.replace(/[^\d]/g, ""))}
+                  placeholder="–"
+                  aria-label="Minutes played"
+                  aria-invalid={minutesInvalid}
+                  aria-describedby={minutesInvalid ? "log-minutes-error" : undefined}
+                  className="value-field"
+                />
+                min
+              </span>
+            </label>
+          )}
 
           {(isGame || seenBefore) && (
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-1.5">
-              <span className="text-subhead text-ink" aria-hidden>{isGame ? "Replay" : "Seen it before"}</span>
-              <Switch checked={rewatch} onChange={setRewatch} label={isGame ? "Replay" : "Seen it before"} />
-            </div>
+            <label className="form-row">
+              <span className="form-label">{isGame ? "Replay" : "Seen it before"}</span>
+              <input type="checkbox" role="switch" className="switch" checked={rewatch} onChange={(e) => setRewatch(e.target.checked)} />
+            </label>
           )}
 
           {isGame && !rewatch && item.status !== "completed" && (
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-1.5">
-              <span className="text-subhead text-ink" aria-hidden>Finished it</span>
-              <Switch checked={finished} onChange={setFinished} label="Finished it" />
-            </div>
+            <label className="form-row">
+              <span className="form-label">Finished it</span>
+              <input type="checkbox" role="switch" className="switch" checked={finished} onChange={(e) => setFinished(e.target.checked)} />
+            </label>
           )}
 
-          <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-1">
-            <span className="text-subhead text-ink">Rating</span>
+          <div className="form-row">
+            <span className="form-label">Rating</span>
             <div className="flex items-center gap-3">
               {rating != null && (
-                <button type="button" onClick={() => setRating(null)} className="min-h-11 text-subhead text-accent">
-                  Clear
-                </button>
+                <button type="button" onClick={() => setRating(null)} className="btn-plain">Clear</button>
               )}
               <StarRating value={rating} onChange={setRating} size={24} label="Rating for this log" />
             </div>
           </div>
 
-          <label className="block px-4 py-3">
-            <span className="text-subhead text-ink">Note</span>
+          <label className="form-text block">
+            <span className="block px-4 pt-3.5 text-ink">Note</span>
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={2000}
               rows={3}
               placeholder={isGame ? "Where you got to, what stood out…" : "A line about this watch…"}
-              className="mt-2 block w-full resize-none rounded-lg bg-surface px-3 py-2 text-subhead text-ink outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent/30"
+              className="form-area pt-1.5"
             />
           </label>
-        </div>
+        </ListGroup>
 
-        <p className="mt-3 text-footnote text-muted">
+        {minutesInvalid && <p id="log-minutes-error" role="alert" className="form-foot text-danger">Enter between 1 and 1,440 minutes.</p>}
+        <p className="form-foot">
           {rating != null
             ? "The rating also becomes this title's current rating."
             : "Only you can see your diary."}
         </p>
+        {error && <p role="alert" className="form-foot text-danger">{error}</p>}
 
-        {error && <p role="alert" className="mt-3 text-footnote text-danger">{error}</p>}
-
-        <button
-          type="submit"
-          disabled={saving || minutesInvalid || dateInvalid}
-          className="mt-5 min-h-12 w-full rounded-xl bg-accent-fill text-subhead font-semibold text-white transition-colors hover:bg-accent-fill-hover disabled:opacity-50"
-        >
+        <button type="submit" disabled={saving || minutesInvalid || dateInvalid} className="btn btn-prominent btn-large mt-6 w-full">
           {saving ? "Saving…" : "Log It"}
         </button>
       </form>

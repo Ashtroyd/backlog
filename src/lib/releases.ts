@@ -164,12 +164,17 @@ export function addDays(date: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** "Today", "Tomorrow", else "Wednesday 23 December" (with the year when it differs). */
+/** A YYYY-MM-DD day in the reader's own style: "Wednesday 23 December" or "Wednesday, December 23". */
+export function dayName(date: string, withYear = false): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
+    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+    ...(withYear ? { year: "numeric" } : {}),
+  });
+}
+
+/** "Today", "Tomorrow", else the day's name (with the year when it differs). */
 export function dayHeading(date: string, today: string): string {
   if (date === today) return "Today";
   if (date === addDays(today, 1)) return "Tomorrow";
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
-    ...(date.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}),
-  });
+  return dayName(date, date.slice(0, 4) !== today.slice(0, 4));
 }
