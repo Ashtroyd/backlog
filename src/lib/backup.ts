@@ -3,16 +3,18 @@ import type { WatchEpisode } from "./watch-history";
 
 /**
  * JSON backup format. Pure helpers only (no Supabase), so they can be unit
- * tested. Version 1 was a bare array of items; version 2 wraps items and
- * the dated episode watch history together. Both are accepted on import.
- * Each item carries its private note in `notes`, as version 1 files did,
- * although the database keeps notes in `item_notes`, not on the item.
+ * tested. Version 1 was a bare array of items; version 2 wraps items with
+ * the dated episode watch history and, since December 2026, diary entries,
+ * episode ratings and top picks. Older files of either version still import:
+ * a missing array means the file has none. Each item carries its private
+ * note in `notes`, as version 1 files did, although the database keeps
+ * notes in `item_notes`, not on the item.
  *
- * Restore deletes the library before inserting, so every row is rebuilt
- * here from an allow-list of the table's columns, with every key present
- * (supabase-js bulk insert sends a missing key as null, not the default)
- * and every value checked against the column's type and constraints. A row
- * Postgres would reject is dropped, so one bad row can't fail the batch.
+ * Restore works in place (see `planRestore`). Every row is rebuilt here from
+ * an allow-list of the table's columns, with every key present (supabase-js
+ * bulk insert sends a missing key as null, not the default) and every value
+ * checked against the column's type and constraints. A row Postgres would
+ * reject is dropped, so one bad row can't fail the batch.
  */
 
 export const BACKUP_FORMAT = "backlog-backup";
@@ -32,6 +34,38 @@ export type BackupWatchSession = {
   created_at: string;
 };
 
+/** A row of `diary_entries`, minus `user_id`. */
+export type BackupDiaryEntry = {
+  id: string;
+  item_id: string;
+  logged_on: string;
+  minutes: number | null;
+  rating: number | null;
+  note: string | null;
+  is_rewatch: boolean;
+  finished: boolean;
+  created_at: string;
+};
+
+/** A row of `episode_ratings`, minus `user_id`. Keyed by (item_id, kind, key). */
+export type BackupEpisodeRating = {
+  item_id: string;
+  kind: "episode" | "season";
+  key: number;
+  rating: number | null;
+  note: string | null;
+  updated_at: string;
+};
+
+/** A row of `top_picks`, minus `user_id`. `month` is "YYYY-MM", `position` 1 to 5. */
+export type BackupTopPick = {
+  id: string;
+  item_id: string;
+  month: string;
+  position: number;
+  created_at: string;
+};
+
 export type BackupItem = Omit<BacklogItem, "user_id" | "notes_loaded">;
 
 export type BackupFile = {
@@ -40,23 +74,84 @@ export type BackupFile = {
   exported_at: string;
   items: BackupItem[];
   watch_sessions: BackupWatchSession[];
+  /** Missing from files made before December 2026. */
+  diary_entries?: BackupDiaryEntry[];
+  episode_ratings?: BackupEpisodeRating[];
+  top_picks?: BackupTopPick[];
 };
 
 export type ParsedBackup = {
-  /** Insert-ready apart from `id` (still the file's) and `user_id`. */
+  /** Valid rows only, ids still the file's. Missing arrays are empty. */
   items: BackupItem[];
-  /** null for a version 1 file, which never carried watch history. */
-  watchSessions: BackupWatchSession[] | null;
+  watchSessions: BackupWatchSession[];
+  diaryEntries: BackupDiaryEntry[];
+  episodeRatings: BackupEpisodeRating[];
+  topPicks: BackupTopPick[];
 };
 
 /** `notes` is always null: notes are written to `item_notes` instead. */
 export type ItemInsert = BackupItem & { user_id: string; notes: null };
 export type WatchSessionInsert = BackupWatchSession & { user_id: string };
+export type DiaryInsert = BackupDiaryEntry & { user_id: string };
+export type RatingInsert = BackupEpisodeRating & { user_id: string };
+export type TopPickInsert = BackupTopPick & { user_id: string };
 /** A row of `item_notes`; `notes` is trimmed and never blank. */
 export type NoteInsert = { item_id: string; user_id: string; notes: string };
-export type RestorePlan = { items: ItemInsert[]; sessions: WatchSessionInsert[]; notes: NoteInsert[] };
-/** What the account holds now, read before anything is deleted. */
-export type CurrentLibrary = { sessions: unknown[]; notes: ReadonlyMap<string, string> };
+/** A note to upsert, with the note it replaces (null when there was none), for undo. */
+export type NoteWrite = NoteInsert & { previous: string | null };
+/** An `items` update by id. */
+export type ItemPatch = { id: string; patch: Record<string, unknown> };
+
+export type RestorePlan = {
+  /** File item id to the id the title has after the restore. */
+  idFor: Map<string, string>;
+  /** Current titles to move off their external id and favourite flag before `update`. */
+  park: ItemPatch[];
+  /** Current titles to change (only columns that differ, plus any parked ones). */
+  update: ItemPatch[];
+  /** Titles new to the account, with fresh ids. */
+  insert: ItemInsert[];
+  /** Current titles the file lacks: deleted last, with everything tied to them. */
+  remove: string[];
+  /** Rows the file has and the account lacks, with fresh ids. */
+  sessions: WatchSessionInsert[];
+  diaryEntries: DiaryInsert[];
+  episodeRatings: RatingInsert[];
+  topPicks: TopPickInsert[];
+  notes: NoteWrite[];
+  /** How many current titles stay (matched to the file). */
+  kept: number;
+};
+
+export type UndoPlan = {
+  deleteSessions: string[];
+  deleteDiaryEntries: string[];
+  deleteEpisodeRatings: { item_id: string; kind: string; keys: number[] }[];
+  deleteTopPicks: string[];
+  putNotes: NoteInsert[];
+  clearNotes: string[];
+  deleteItems: string[];
+  park: ItemPatch[];
+  reinsertItems: Record<string, unknown>[];
+  restore: ItemPatch[];
+  reinsertChildren: {
+    sessions: Record<string, unknown>[];
+    diaryEntries: Record<string, unknown>[];
+    episodeRatings: Record<string, unknown>[];
+    topPicks: Record<string, unknown>[];
+    notes: NoteInsert[];
+  };
+};
+
+/** What the account holds now (raw rows from the database), read before anything changes. */
+export type CurrentLibrary = {
+  items: unknown[];
+  sessions: unknown[];
+  notes: ReadonlyMap<string, string>;
+  diaryEntries: unknown[];
+  episodeRatings: unknown[];
+  topPicks: unknown[];
+};
 
 const WATCHABLE = new Set(["series", "anime"]);
 
@@ -79,6 +174,7 @@ export function buildBackup(
   watchSessions: object[],
   notes: ReadonlyMap<string, string>,
   now: Date = new Date(),
+  more: { diaryEntries?: object[]; episodeRatings?: object[]; topPicks?: object[] } = {},
 ): BackupFile {
   return {
     format: BACKUP_FORMAT,
@@ -89,6 +185,9 @@ export function buildBackup(
       return { ...item, notes: noteText(notes.get(item.id)) };
     }),
     watch_sessions: watchSessions.map(stripUser) as BackupWatchSession[],
+    diary_entries: (more.diaryEntries ?? []).map(stripUser) as BackupDiaryEntry[],
+    episode_ratings: (more.episodeRatings ?? []).map(stripUser) as BackupEpisodeRating[],
+    top_picks: (more.topPicks ?? []).map(stripUser) as BackupTopPick[],
   };
 }
 
@@ -170,6 +269,14 @@ const numeric1 = (min: number, max: number): Check => (v) => {
   const r = Math.round(v * 10) / 10;
   return r >= min && r <= max ? r : BAD;
 };
+/** numeric(2,1) in half steps from 0.5 to 5, as diary and episode ratings allow. */
+const halfStar: Check = (v) =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0.5 && v <= 5 && Number.isInteger(v * 2) ? v : BAD;
+const intRange = (min: number, max: number): Check => (v) => (isInt4(v) && v >= min && v <= max ? v : BAD);
+/** char_length counts code points, not UTF-16 units. */
+const textUpTo = (max: number): Check => (v) => (isText(v) && [...v].length <= max ? v : BAD);
+const month: Check = (v) =>
+  typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) && !v.startsWith("0000") ? v : BAD;
 const textArray: Check = (v) => (Array.isArray(v) && v.every(isText) ? v : BAD);
 const jsonObject: Check = (v) =>
   v && typeof v === "object" && !Array.isArray(v) && isJsonSafe(v) ? v : BAD;
@@ -237,6 +344,38 @@ const SESSION_COLUMNS: Record<keyof BackupWatchSession, Column> = {
   created_at: def(timestamp, (now) => now),
 };
 
+/** public.diary_entries, minus user_id. */
+const DIARY_COLUMNS: Record<keyof BackupDiaryEntry, Column> = {
+  id: req(uuid),
+  item_id: req(uuid),
+  logged_on: req(date),
+  minutes: opt(intRange(1, 1440)),
+  rating: opt(halfStar),
+  note: opt(textUpTo(2000)),
+  is_rewatch: def(bool, () => false),
+  finished: def(bool, () => false),
+  created_at: def(timestamp, (now) => now),
+};
+
+/** public.episode_ratings, minus user_id. */
+const RATING_COLUMNS: Record<keyof BackupEpisodeRating, Column> = {
+  item_id: req(uuid),
+  kind: req(one(new Set(["episode", "season"]))),
+  key: req(intRange(0, 100000)),
+  rating: opt(halfStar),
+  note: opt(textUpTo(1000)),
+  updated_at: def(timestamp, (now) => now),
+};
+
+/** public.top_picks, minus user_id. */
+const TOP_PICK_COLUMNS: Record<keyof BackupTopPick, Column> = {
+  id: req(uuid),
+  item_id: req(uuid),
+  month: req(month),
+  position: req(intRange(1, 5)),
+  created_at: def(timestamp, (now) => now),
+};
+
 function buildRow(raw: unknown, columns: Record<string, Column>, now: string) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const src = raw as Record<string, unknown>;
@@ -274,6 +413,22 @@ export function normalizeWatchSession(
 ): BackupWatchSession | null {
   const row = buildRow(raw, SESSION_COLUMNS, now) as BackupWatchSession | null;
   return row && row.progress_after >= row.progress_before ? row : null;
+}
+
+/** An insert-ready diary entry, or null if Postgres would refuse it. */
+export function normalizeDiaryEntry(raw: unknown, now: string = new Date().toISOString()): BackupDiaryEntry | null {
+  return buildRow(raw, DIARY_COLUMNS, now) as BackupDiaryEntry | null;
+}
+
+/** An insert-ready episode rating, or null (the table needs a rating or a note). */
+export function normalizeEpisodeRating(raw: unknown, now: string = new Date().toISOString()): BackupEpisodeRating | null {
+  const row = buildRow(raw, RATING_COLUMNS, now) as BackupEpisodeRating | null;
+  return row && (row.rating !== null || row.note !== null) ? row : null;
+}
+
+/** An insert-ready top pick, or null if Postgres would refuse it. */
+export function normalizeTopPick(raw: unknown, now: string = new Date().toISOString()): BackupTopPick | null {
+  return buildRow(raw, TOP_PICK_COLUMNS, now) as BackupTopPick | null;
 }
 
 /** Light shape check for the legacy localStorage library (kept for that path). */
@@ -319,10 +474,10 @@ export function cleanItems(raw: unknown[], now: string = new Date().toISOString(
   return out;
 }
 
-function cleanSessions(raw: unknown[], now: string): BackupWatchSession[] {
-  return raw
-    .map((s) => normalizeWatchSession(s, now))
-    .filter((s): s is BackupWatchSession => s !== null);
+/** Every valid row of an array from the file; anything that isn't an array means none. */
+function cleanRows<T>(raw: unknown, normalize: (row: unknown, now: string) => T | null, now: string): T[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((r) => normalize(r, now)).filter((r): r is T => r !== null);
 }
 
 /** Numeric strings count as numbers; a v2-shaped object without a version is version 2. */
@@ -332,6 +487,11 @@ function readVersion(v: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && n >= 1 ? n : null;
 }
 
+/**
+ * Reads a backup file. Version 1 (a bare array) and older version 2 files
+ * lack some arrays; a missing array means the file has nothing of that kind,
+ * never "delete what's there".
+ */
 export function parseBackup(
   text: string,
   now: Date = new Date(),
@@ -344,9 +504,9 @@ export function parseBackup(
     return { error: "Couldn't read that file." };
   }
   if (Array.isArray(parsed)) {
-    return { items: cleanItems(parsed, stamp), watchSessions: null };
+    return { items: cleanItems(parsed, stamp), watchSessions: [], diaryEntries: [], episodeRatings: [], topPicks: [] };
   }
-  const file = parsed as { format?: unknown; version?: unknown; items?: unknown; watch_sessions?: unknown } | null;
+  const file = parsed as Partial<Record<keyof BackupFile, unknown>> | null;
   if (!file || typeof file !== "object" || file.format !== BACKUP_FORMAT || !Array.isArray(file.items)) {
     return { error: "That file doesn't look like a Backlog backup." };
   }
@@ -357,31 +517,11 @@ export function parseBackup(
   }
   return {
     items: cleanItems(file.items, stamp),
-    watchSessions: Array.isArray(file.watch_sessions) ? cleanSessions(file.watch_sessions, stamp) : [],
+    watchSessions: cleanRows(file.watch_sessions, normalizeWatchSession, stamp),
+    diaryEntries: cleanRows(file.diary_entries, normalizeDiaryEntry, stamp),
+    episodeRatings: cleanRows(file.episode_ratings, normalizeEpisodeRating, stamp),
+    topPicks: cleanRows(file.top_picks, normalizeTopPick, stamp),
   };
-}
-
-/**
- * The watch history to write back after a restore: the backup's sessions
- * plus any current ones the backup lacks (the backup wins on the same id),
- * kept only where their title is a series/anime in the restored library.
- * Restoring an older or partial backup therefore never loses history for
- * titles that come back. Ids here are still the file's / the database's.
- */
-export function watchSessionsToRestore(
-  items: BackupItem[],
-  fromBackup: BackupWatchSession[] | null,
-  current: BackupWatchSession[],
-): BackupWatchSession[] {
-  const watchable = new Set(
-    items.filter((i) => WATCHABLE.has(i.media_type)).map((i) => i.id),
-  );
-  const byId = new Map<string, BackupWatchSession>();
-  for (const s of current) byId.set(s.id, s);
-  for (const s of fromBackup ?? []) byId.set(s.id, s);
-  return [...byId.values()]
-    .filter((s) => watchable.has(s.item_id))
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
 /**
@@ -409,13 +549,56 @@ export function noteRows(notes: ReadonlyMap<string, string>, userId: string): No
   });
 }
 
+/* ---------- restore in place ---------- */
+
+type Row = Record<string, unknown>;
+
+const itemKey = (row: { media_type?: unknown; external_id?: unknown }) =>
+  `${String(row.media_type)}\u0000${String(row.external_id)}`;
+
+/** The same instant written two ways ("…Z" and "…+00:00") compares equal. */
+function instant(v: unknown): string {
+  const ms = typeof v === "string" ? Date.parse(v) : NaN;
+  return Number.isNaN(ms) ? String(v) : String(ms);
+}
+const num = (v: unknown) => (v == null ? null : Number(v));
+
+/** What makes two watch sessions the same one, whatever their ids. */
+function sessionPrint(s: Row): string {
+  const episodes = Array.isArray(s.episodes)
+    ? (s.episodes as Partial<WatchEpisode>[]).map((e) => [e?.ordinal, e?.season ?? null, e?.number, e?.title ?? null])
+    : null;
+  return JSON.stringify([
+    s.item_id, s.watched_on, episodes, !!s.is_rewatch, num(s.progress_before), num(s.progress_after), instant(s.created_at),
+  ]);
+}
+
+/** What makes two diary entries the same one, whatever their ids. */
+function diaryPrint(d: Row): string {
+  return JSON.stringify([
+    d.item_id, d.logged_on, num(d.minutes), num(d.rating), d.note ?? null, !!d.is_rewatch, !!d.finished, instant(d.created_at),
+  ]);
+}
+
+const ratingKey = (r: Row) => `${String(r.item_id)}|${String(r.kind)}|${Number(r.key)}`;
+
+/** A temporary external id that frees a title's real one while titles swap. */
+export const parkedExternalId = (id: string) => `restoring:${id}`;
+
 /**
- * Everything to insert after the library is cleared. Every item and session
- * gets a fresh id, so a file from another account, or with ids still in use
- * anywhere, can't collide; sessions and notes follow their item to its new
- * id. Current sessions (raw rows from the database) and notes are matched
- * to the file's item ids. Items go in with `notes` null; their notes go to
- * `item_notes` after them.
+ * Plans an in-place restore. Each title in the file is matched to a current
+ * title (by id when the id is one of the user's titles, otherwise by media
+ * type and external id) and updated, keeping its id, so everything tied to
+ * it (comments from friends, notifications, alert state, history) stays.
+ * Unmatched titles are inserted with fresh ids; current titles the file
+ * lacks are removed last.
+ *
+ * Titles that must give up their external id or favourite flag for another
+ * title are "parked" first, so no single write breaks the unique key or
+ * one_favorite_per_section.
+ *
+ * History, diary entries, episode ratings and top picks the file has but
+ * the account lacks are added with fresh ids; current rows always win.
  */
 export function planRestore(
   parsed: ParsedBackup,
@@ -425,18 +608,193 @@ export function planRestore(
   now: Date = new Date(),
 ): RestorePlan {
   const stamp = now.toISOString();
-  const currentSessions = cleanSessions(current.sessions.map((s) => stripUser(s as object)), stamp);
-  const sessions = watchSessionsToRestore(parsed.items, parsed.watchSessions, currentSessions);
-  const idFor = new Map(parsed.items.map((i) => [i.id, newId()]));
-  const notes = notesToRestore(parsed.items, current.notes);
+  const currentItems = current.items as Row[];
+  const byId = new Map(currentItems.map((r) => [String(r.id), r]));
+  const byKey = new Map(currentItems.map((r) => [itemKey(r), r]));
+
+  // 1. Match: by id first, then by key among the titles still unclaimed.
+  const idFor = new Map<string, string>();
+  const claimed = new Set<string>();
+  for (const f of parsed.items) {
+    if (byId.has(f.id) && !claimed.has(f.id)) {
+      idFor.set(f.id, f.id);
+      claimed.add(f.id);
+    }
+  }
+  for (const f of parsed.items) {
+    if (idFor.has(f.id)) continue;
+    const c = byKey.get(itemKey(f));
+    if (c && !claimed.has(String(c.id))) {
+      idFor.set(f.id, String(c.id));
+      claimed.add(String(c.id));
+    }
+  }
+  const inserted = new Set<string>();
+  for (const f of parsed.items) {
+    if (idFor.has(f.id)) continue;
+    const id = newId();
+    idFor.set(f.id, id);
+    inserted.add(id);
+  }
+  const remove = currentItems.map((r) => String(r.id)).filter((id) => !claimed.has(id));
+  const removed = new Set(remove);
+  const finalKeys = new Set(parsed.items.map(itemKey));
+
+  // 2. Items: park, update, insert.
+  const park: ItemPatch[] = [];
+  const update: ItemPatch[] = [];
+  const insert: ItemInsert[] = [];
+  const parkPatch = (id: string) => ({ id, patch: { external_id: parkedExternalId(id), is_favorite: false } });
+  for (const f of parsed.items) {
+    const id = idFor.get(f.id)!;
+    const { id: _fileId, notes: _notes, ...values } = f;
+    if (inserted.has(id)) {
+      insert.push({ ...f, id, user_id: userId, notes: null });
+      continue;
+    }
+    const c = byId.get(id)!;
+    const staysFavourite = f.is_favorite && f.media_type === c.media_type;
+    const parked = itemKey(c) !== itemKey(f) || (c.is_favorite === true && !staysFavourite);
+    if (parked) park.push(parkPatch(id));
+    const was = buildRow(c, ITEM_COLUMNS, stamp) ?? {};
+    const patch: Row = {};
+    for (const [k, v] of Object.entries(values)) {
+      if (k === "notes") continue;
+      if (parked && (k === "external_id" || k === "is_favorite")) patch[k] = v;
+      else if (JSON.stringify(was[k]) !== JSON.stringify(v)) patch[k] = v;
+    }
+    if (Object.keys(patch).length) update.push({ id, patch });
+  }
+  for (const id of remove) {
+    const c = byId.get(id)!;
+    if (c.is_favorite === true || finalKeys.has(itemKey(c))) park.push(parkPatch(id));
+  }
+
+  // 3. Child rows, remapped to the matched or new id. Current rows always win.
+  const fileItem = new Map(parsed.items.map((i) => [i.id, i]));
+  const watchable = (fileItemId: string) => WATCHABLE.has(fileItem.get(fileItemId)?.media_type ?? "");
+  const live = (r: Row) => !removed.has(String(r.item_id));
+
+  const sessionIds = new Set((current.sessions as Row[]).map((s) => String(s.id)));
+  const sessionPrints = new Set((current.sessions as Row[]).map(sessionPrint));
+  const sessions: WatchSessionInsert[] = [];
+  for (const s of [...parsed.watchSessions].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    if (!fileItem.has(s.item_id) || !watchable(s.item_id) || sessionIds.has(s.id)) continue;
+    const row = { ...s, item_id: idFor.get(s.item_id)! };
+    const print = sessionPrint(row);
+    if (sessionPrints.has(print)) continue;
+    sessionPrints.add(print);
+    sessionIds.add(s.id);
+    sessions.push({ ...row, id: newId(), user_id: userId });
+  }
+
+  const diaryIds = new Set((current.diaryEntries as Row[]).map((d) => String(d.id)));
+  const diaryPrints = new Set((current.diaryEntries as Row[]).map(diaryPrint));
+  const diaryEntries: DiaryInsert[] = [];
+  for (const d of parsed.diaryEntries) {
+    if (!fileItem.has(d.item_id) || diaryIds.has(d.id)) continue;
+    const row = { ...d, item_id: idFor.get(d.item_id)! };
+    const print = diaryPrint(row);
+    if (diaryPrints.has(print)) continue;
+    diaryPrints.add(print);
+    diaryIds.add(d.id);
+    diaryEntries.push({ ...row, id: newId(), user_id: userId });
+  }
+
+  const ratingKeys = new Set((current.episodeRatings as Row[]).map(ratingKey));
+  const episodeRatings: RatingInsert[] = [];
+  for (const r of parsed.episodeRatings) {
+    if (!fileItem.has(r.item_id) || !watchable(r.item_id)) continue;
+    const row = { ...r, item_id: idFor.get(r.item_id)! };
+    if (ratingKeys.has(ratingKey(row))) continue;
+    ratingKeys.add(ratingKey(row));
+    episodeRatings.push({ ...row, user_id: userId });
+  }
+
+  // A current pick of a title being removed goes with it, so it doesn't hold its slot.
+  const livePicks = (current.topPicks as Row[]).filter(live);
+  const pickIds = new Set((current.topPicks as Row[]).map((p) => String(p.id)));
+  const slots = new Set(livePicks.map((p) => `${String(p.month)}|${Number(p.position)}`));
+  const picked = new Set(livePicks.map((p) => `${String(p.month)}|${String(p.item_id)}`));
+  const topPicks: TopPickInsert[] = [];
+  for (const p of parsed.topPicks) {
+    if (!fileItem.has(p.item_id) || pickIds.has(p.id)) continue;
+    const item_id = idFor.get(p.item_id)!;
+    const slot = `${p.month}|${p.position}`;
+    const pick = `${p.month}|${item_id}`;
+    if (slots.has(slot) || picked.has(pick)) continue;
+    slots.add(slot);
+    picked.add(pick);
+    pickIds.add(p.id);
+    topPicks.push({ ...p, id: newId(), item_id, user_id: userId });
+  }
+
+  // 4. Notes: the file's note wins, else the current one stays (no write).
+  const notes: NoteWrite[] = [];
+  for (const f of parsed.items) {
+    const item_id = idFor.get(f.id)!;
+    const text = noteText(f.notes);
+    const previous = inserted.has(item_id) ? null : noteText(current.notes.get(item_id));
+    if (text && text !== previous) notes.push({ item_id, user_id: userId, notes: text, previous });
+  }
+
   return {
-    items: parsed.items.map((i) => ({ ...i, id: idFor.get(i.id)!, user_id: userId, notes: null })),
-    sessions: sessions.map((s) => ({
-      ...s,
-      id: newId(),
-      item_id: idFor.get(s.item_id)!,
-      user_id: userId,
+    idFor, park, update, insert, remove,
+    sessions, diaryEntries, episodeRatings, topPicks, notes,
+    kept: claimed.size,
+  };
+}
+
+/**
+ * How to put the account back as it was if a restore fails part way. Every
+ * step is safe to run whether or not the matching forward step happened:
+ * deleting rows that were never added does nothing, and re-adding removed
+ * rows skips any that are still there.
+ *
+ * Order: drop added child rows, put notes back, drop added titles, park every
+ * title the restore touched, re-add removed titles (parked), then set every
+ * touched title back to its snapshot, then re-add removed titles' child rows.
+ */
+export function planUndo(plan: RestorePlan, current: CurrentLibrary, userId: string): UndoPlan {
+  const byId = new Map((current.items as Row[]).map((r) => [String(r.id), r]));
+  const touched = [...new Set([...plan.park, ...plan.update].map((p) => p.id).concat(plan.remove))];
+  const removed = new Set(plan.remove);
+  const ofRemoved = (rows: unknown[]) => (rows as Row[]).filter((r) => removed.has(String(r.item_id)));
+
+  const ratingGroups = new Map<string, { item_id: string; kind: string; keys: number[] }>();
+  for (const r of plan.episodeRatings) {
+    const k = `${r.item_id}|${r.kind}`;
+    if (!ratingGroups.has(k)) ratingGroups.set(k, { item_id: r.item_id, kind: r.kind, keys: [] });
+    ratingGroups.get(k)!.keys.push(r.key);
+  }
+  const added = new Set(plan.insert.map((i) => i.id));
+  const keptNotes = plan.notes.filter((n) => !added.has(n.item_id));
+  const snapshot = (id: string): Row => {
+    const raw = byId.get(id)!;
+    const out: Row = {};
+    for (const k of Object.keys(ITEM_COLUMNS)) if (k !== "notes" && k in raw) out[k] = raw[k];
+    return out;
+  };
+
+  return {
+    deleteSessions: plan.sessions.map((s) => s.id),
+    deleteDiaryEntries: plan.diaryEntries.map((d) => d.id),
+    deleteEpisodeRatings: [...ratingGroups.values()],
+    deleteTopPicks: plan.topPicks.map((p) => p.id),
+    putNotes: keptNotes.flatMap((n) => (n.previous ? [{ item_id: n.item_id, user_id: userId, notes: n.previous }] : [])),
+    clearNotes: keptNotes.filter((n) => !n.previous).map((n) => n.item_id),
+    deleteItems: plan.insert.map((i) => i.id),
+    park: touched.map((id) => ({ id, patch: { external_id: parkedExternalId(id), is_favorite: false } })),
+    reinsertItems: plan.remove.map((id) => ({
+      ...byId.get(id)!, notes: null, external_id: parkedExternalId(id), is_favorite: false,
     })),
-    notes: [...notes].map(([fileId, text]) => ({ item_id: idFor.get(fileId)!, user_id: userId, notes: text })),
+    restore: touched.map((id) => ({ id, patch: snapshot(id) })),
+    reinsertChildren: {
+      sessions: ofRemoved(current.sessions),
+      diaryEntries: ofRemoved(current.diaryEntries),
+      episodeRatings: ofRemoved(current.episodeRatings),
+      topPicks: ofRemoved(current.topPicks),
+      notes: noteRows(new Map([...current.notes].filter(([id]) => removed.has(id))), userId),
+    },
   };
 }

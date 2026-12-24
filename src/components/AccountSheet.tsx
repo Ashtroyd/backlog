@@ -80,7 +80,7 @@ export function AccountSheet({
       const ok = await confirm({
         title: "Import backup?",
         message:
-          "Your library is replaced by the file's titles, private notes and watch history. For titles in the file, your current watch history is kept, and so is your current note if the file has none. Diary entries, episode ratings, top picks and comments on your current titles are removed. If anything goes wrong, your library stays as it is.",
+          "Titles in the file are updated to match it and keep their watch history, diary, ratings, top picks, comments and alerts. Anything the file has that's missing here is added, and the file's notes replace yours (yours stay if it has none). Titles that aren't in the file are deleted, with their notes, history, diary, ratings, top picks and comments. If anything goes wrong, your library is put back.",
         confirmLabel: "Import",
         danger: true,
       });

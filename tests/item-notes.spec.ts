@@ -99,7 +99,7 @@ test('private notes save, survive logging and backups, and are never wiped by a 
   await page.keyboard.press('Escape');
 
   // Backup and restore keep both notes; a restore that can't reach them deletes nothing.
-  // A restore gives every title a fresh id, so notes are found by title afterwards.
+  // A restore updates matching titles in place, so they keep their ids (and notes are still found by title).
   type FileItem = { id: string; title: string; notes?: string | null };
   type BackupFile = { format: string; version: number; items: FileItem[]; watch_sessions: { item_id: string }[] };
   const savedFor = async (title: string) => {
@@ -113,7 +113,8 @@ test('private notes save, survive logging and backups, and are never wiped by a 
     await page.getByRole('button', { name: 'Export Backup' }).click();
     return JSON.parse(await readFile(await (await download).path(), 'utf8'));
   };
-  // The stand-in server uses short ids like "game-4"; a real library, and restore, use uuids.
+  // The stand-in server uses short ids like "game-4"; a backup file needs uuids, so swap some in.
+  // They match no current id, so restore matches each title by media type and external id instead.
   const withUuids = (file: BackupFile): BackupFile => {
     const ids = new Map(file.items.map((i, n) => [i.id, `00000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`]));
     const uuid = (id: string) => ids.get(id) ?? id;
@@ -141,12 +142,13 @@ test('private notes save, survive logging and backups, and are never wiped by a 
   expect(await savedFor('Firewatch')).toBe('Second thought.');
   expect(await savedFor('Beast of Reincarnation')).toBe('Bring a torch.');
   expect((await state()).items.length).toBe(total);
+  expect(await saved('game-4'), 'the title kept its id').toBe('Second thought.');
   expect((await state()).items.every((i: { notes: unknown }) => i.notes === null)).toBe(true);
 
   // A file from an older version has no notes: the ones already here stay.
   const current = await exportFile();
   const reloadedAgain = page.waitForEvent('load');
-  await restore({ ...current, items: current.items.map((i) => ({ ...i, notes: undefined })) });
+  await restore(withUuids({ ...current, items: current.items.map((i) => ({ ...i, notes: undefined })) }));
   await reloadedAgain;
   expect(await savedFor('Firewatch')).toBe('Second thought.');
   expect(await savedFor('Beast of Reincarnation')).toBe('Bring a torch.');

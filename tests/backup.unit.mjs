@@ -4,7 +4,8 @@ import {
   buildBackup,
   parseBackup,
   planRestore,
-  watchSessionsToRestore,
+  planUndo,
+  parkedExternalId,
   normalizeItem,
   normalizeWatchSession,
   cleanItems,
@@ -54,7 +55,11 @@ const ITEM_KEYS = [
 let n = 1000;
 const seqId = () => uuid(++n);
 const NONE = new Map();
-const now = (sessions = [], notes = NONE) => ({ sessions, notes });
+/** The account as the database returns it. */
+const lib = (items = [], more = {}) => ({
+  items: items.map((i) => ({ user_id: "me", is_favorite: false, ...i })),
+  sessions: [], notes: NONE, diaryEntries: [], episodeRatings: [], topPicks: [], ...more,
+});
 
 test("export includes items and dated watch history without user ids", () => {
   const backup = buildBackup([series, game], [session(W1, S1, T)], NONE, new Date("2026-12-07T00:00:00Z"));
@@ -152,7 +157,8 @@ test("only one favourite per section survives; the titles all stay", () => {
 test("old array backups still import, with no watch history of their own", () => {
   const parsed = parseBackup(JSON.stringify([strip(series), { nope: true }]), NOW);
   assert.equal(parsed.items.length, 1);
-  assert.equal(parsed.watchSessions, null);
+  assert.deepEqual(parsed.watchSessions, [], "no array in the file means nothing in the file");
+  assert.deepEqual([parsed.diaryEntries, parsed.episodeRatings, parsed.topPicks], [[], [], []]);
 });
 
 test("version: numeric strings count, missing means 2, newer and junk are refused", () => {
@@ -215,62 +221,317 @@ test("watch dates must be real calendar days", () => {
   for (const d of ["2026-02-30", "2026-13-01", "2026-1-1", "0000-01-01", "", null]) assert.ok(!isIsoDate(d));
 });
 
-test("restore keeps current history for returning titles and merges the backup's", () => {
-  const items = cleanItems([strip(series), strip(game)], STAMP);
-  const current = [
-    strip(session(W1, S1, "2026-11-02T00:00:00Z", { watched_on: "2026-11-02" })),
-    strip(session(W9, GONE, "2026-11-03T00:00:00Z")),
-  ];
-  const fromBackup = [
-    strip(session(W0, S1, "2026-11-01T00:00:00Z")),
-    strip(session(W1, S1, "2026-11-02T00:00:00Z", { watched_on: "2026-10-30" })),
-    strip(session(WG, G1, "2026-11-01T00:00:00Z")),
-  ];
-  const restored = watchSessionsToRestore(items, fromBackup, current);
-  assert.deepEqual(restored.map((s) => s.id), [W0, W1]);
-  assert.equal(restored[1].watched_on, "2026-10-30", "backup wins on the same id");
+/* ---------- restore in place ---------- */
+
+/**
+ * A stand-in items table that enforces what Postgres would: the
+ * (user_id, media_type, external_id) unique key and one_favorite_per_section.
+ * Throws on the first write that would break either.
+ */
+function table(rows) {
+  const t = new Map(rows.map((r) => [r.id, { ...r }]));
+  const check = (what) => {
+    const keys = new Set();
+    const favs = new Set();
+    for (const r of t.values()) {
+      const key = `${r.media_type}|${r.external_id}`;
+      assert.ok(!keys.has(key), `${what}: unique key ${key} broken`);
+      keys.add(key);
+      if (r.is_favorite) {
+        assert.ok(!favs.has(r.media_type), `${what}: two ${r.media_type} favourites`);
+        favs.add(r.media_type);
+      }
+    }
+  };
+  return {
+    rows: t,
+    patch(list) { for (const { id, patch } of list) { if (t.has(id)) Object.assign(t.get(id), patch); check(`update ${id}`); } },
+    insert(list, skipExisting = false) { for (const r of list) { if (t.has(r.id) && skipExisting) continue; assert.ok(!t.has(r.id)); t.set(r.id, { ...r }); check(`insert ${r.id}`); } },
+    remove(ids) { for (const id of ids) t.delete(id); },
+  };
+}
+/** Runs a plan's item writes in the same order as importBacklog. */
+function applyItems(plan, db, { reverseUpdates = false } = {}) {
+  db.patch(plan.park);
+  db.patch(reverseUpdates ? [...plan.update].reverse() : plan.update);
+  db.insert(plan.insert);
+  db.remove(plan.remove);
+}
+const pick = (r) => ({ media_type: r.media_type, external_id: r.external_id, is_favorite: !!r.is_favorite, title: r.title });
+
+test("a title whose id is one of mine is updated in place and keeps its id", () => {
+  const parsed = parseBackup(v2([{ ...strip(series), title: "Show (restored)" }]), NOW);
+  const plan = planRestore(parsed, lib([series]), "me", seqId, NOW);
+  assert.deepEqual(plan.insert, []);
+  assert.deepEqual(plan.remove, []);
+  assert.deepEqual(plan.park, []);
+  assert.deepEqual(plan.update, [{ id: S1, patch: { title: "Show (restored)" } }], "only what changed is written");
+  assert.equal(plan.idFor.get(S1), S1);
+  assert.equal(plan.kept, 1);
 });
 
-test("restoring an old backup keeps the current history instead of deleting it", () => {
-  const parsed = parseBackup(JSON.stringify([strip(series)]), NOW);
-  const current = [session(W1, S1, "2026-11-02T00:00:00Z")];
-  const plan = planRestore(parsed, now(current), "me", seqId, NOW);
+test("restoring the library as it is writes nothing", () => {
+  const backup = buildBackup([series, game], [session(W1, S1, T)], NONE, NOW);
+  const current = lib([series, game], { sessions: [session(W1, S1, T)] });
+  const plan = planRestore(parseBackup(JSON.stringify(backup), NOW), current, "me", seqId, NOW);
+  assert.deepEqual([plan.park, plan.update, plan.insert, plan.remove, plan.sessions, plan.notes], [[], [], [], [], [], []]);
+});
+
+test("a file from another account matches by media type and external id, never by its ids", () => {
+  const theirs = { ...series, id: uuid(500), user_id: uuid(501) };
+  const parsed = parseBackup(v2([theirs], [{ ...session(W1, uuid(500), T), user_id: uuid(501) }]), NOW);
+  const plan = planRestore(parsed, lib([{ ...series, id: A }]), uuid(600), seqId, NOW);
+  assert.equal(plan.idFor.get(uuid(500)), A, "matched to my own title by key");
+  assert.deepEqual(plan.insert, []);
+  assert.deepEqual(plan.remove, []);
   assert.equal(plan.sessions.length, 1);
-  assert.equal(plan.sessions[0].watched_on, "2026-11-01");
-  assert.equal(plan.sessions[0].item_id, plan.items[0].id, "kept session follows its title's new id");
-  assert.notEqual(plan.sessions[0].id, W1);
-});
-
-test("planRestore gives every row a fresh id and sessions follow their item", () => {
-  const parsed = parseBackup(v2(
-    [strip(series), { ...strip(series), id: A, external_id: "tv:2", title: "Show 2" }, strip(game)],
-    [strip(session(W0, S1, T)), strip(session(W1, A, T)), strip(session(WG, G1, T))],
-  ), NOW);
-  const plan = planRestore(parsed, now(), "me", seqId, NOW);
-  const oldIds = new Set([S1, A, G1, W0, W1, WG]);
-  const allIds = [...plan.items, ...plan.sessions].map((r) => r.id);
-  assert.equal(new Set(allIds).size, allIds.length, "ids unique");
-  assert.ok(allIds.every((id) => !oldIds.has(id)), "no id from the file is reused");
-  assert.ok([...plan.items, ...plan.sessions].every((r) => r.user_id === "me"));
-  const byTitle = Object.fromEntries(plan.items.map((i) => [i.title, i.id]));
-  assert.deepEqual(plan.sessions.map((s) => s.item_id), [byTitle.Show, byTitle["Show 2"]],
-    "game session dropped; each series session points at its own title's new id");
-});
-
-test("a file from another account gets fresh ids and the current user", () => {
-  const theirs = { ...series, user_id: uuid(500) };
-  const parsed = parseBackup(v2([theirs], [{ ...session(W1, S1, T), user_id: uuid(500) }]), NOW);
-  const plan = planRestore(parsed, now(), uuid(600), seqId, NOW);
-  assert.notEqual(plan.items[0].id, S1);
-  assert.equal(plan.items[0].user_id, uuid(600));
+  assert.equal(plan.sessions[0].item_id, A, "its history follows to my title");
   assert.equal(plan.sessions[0].user_id, uuid(600));
-  assert.equal(plan.sessions[0].item_id, plan.items[0].id);
+  assert.notEqual(plan.sessions[0].id, W1, "their row ids are never reused");
+});
+
+test("an id that isn't one of mine is never trusted, even if it is a real title elsewhere", () => {
+  const parsed = parseBackup(v2([{ ...strip(series), id: uuid(700), external_id: "tv:new" }]), NOW);
+  const plan = planRestore(parsed, lib([]), "me", seqId, NOW);
+  assert.equal(plan.insert.length, 1);
+  assert.notEqual(plan.insert[0].id, uuid(700), "new titles get fresh ids");
+  assert.equal(plan.insert[0].user_id, "me");
+  assert.equal(plan.insert[0].notes, null);
+});
+
+test("titles not in the file are removed, last; new ones are added", () => {
+  const parsed = parseBackup(v2([strip(series), { ...strip(game), id: A, external_id: "999" }]), NOW);
+  const plan = planRestore(parsed, lib([series, game]), "me", seqId, NOW);
+  assert.deepEqual(plan.remove, [G1]);
+  assert.deepEqual(plan.insert.map((i) => i.external_id), ["999"]);
+  assert.equal(plan.kept, 1);
 });
 
 test("planRestore uses crypto.randomUUID by default", () => {
-  const plan = planRestore(parseBackup(v2([strip(series)]), NOW), now(), "me");
-  assert.match(plan.items[0].id, /^[0-9a-f-]{36}$/);
-  assert.notEqual(plan.items[0].id, S1);
+  const plan = planRestore(parseBackup(v2([strip(series)]), NOW), lib([]), "me");
+  assert.match(plan.insert[0].id, /^[0-9a-f-]{36}$/);
+  assert.notEqual(plan.insert[0].id, S1);
+});
+
+test("two titles that swap external ids never collide, in either update order", () => {
+  const one = { ...series, id: A, external_id: "tv:1", title: "One" };
+  const two = { ...series, id: B, external_id: "tv:2", title: "Two" };
+  const parsed = parseBackup(v2([{ ...strip(one), external_id: "tv:2" }, { ...strip(two), external_id: "tv:1" }]), NOW);
+  for (const reverseUpdates of [false, true]) {
+    const plan = planRestore(parsed, lib([one, two]), "me", seqId, NOW);
+    assert.deepEqual(plan.park.map((p) => p.id).sort(), [A, B]);
+    assert.equal(plan.park[0].patch.external_id, parkedExternalId(plan.park[0].id));
+    const db = table(lib([one, two]).items);
+    applyItems(plan, db, { reverseUpdates });
+    assert.equal(db.rows.get(A).external_id, "tv:2");
+    assert.equal(db.rows.get(B).external_id, "tv:1");
+  }
+});
+
+test("an id match that takes another title's key frees it first; that title goes", () => {
+  const a = { ...series, id: A, external_id: "tv:1" };
+  const b = { ...series, id: B, external_id: "tv:2" };
+  const parsed = parseBackup(v2([{ ...strip(a), external_id: "tv:2" }, { ...strip(game), id: C }]), NOW);
+  const plan = planRestore(parsed, lib([a, b]), "me", seqId, NOW);
+  assert.deepEqual(plan.remove, [B]);
+  assert.ok(plan.park.some((p) => p.id === B), "the title being removed gives up tv:2 before A takes it");
+  const db = table(lib([a, b]).items);
+  applyItems(plan, db);
+  assert.deepEqual([...db.rows.values()].map((r) => r.external_id).sort(), ["620", "tv:2"]);
+});
+
+test("a new title can take the key a kept title gives up", () => {
+  const a = { ...series, id: A, external_id: "tv:1" };
+  const parsed = parseBackup(v2([{ ...strip(a), external_id: "tv:9" }, { ...strip(series), id: uuid(800), external_id: "tv:1", title: "New" }]), NOW);
+  const plan = planRestore(parsed, lib([a]), "me", seqId, NOW);
+  assert.equal(plan.idFor.get(A), A, "id wins over key");
+  assert.equal(plan.insert.length, 1);
+  const db = table(lib([a]).items);
+  applyItems(plan, db);
+  assert.equal(db.rows.size, 2);
+});
+
+test("favourites move between titles without two in a section at once", () => {
+  const favGame = { ...game, is_favorite: true };
+  const otherGame = { ...game, id: A, external_id: "700", title: "Other" };
+  const favMovie = { id: B, title: "Film", media_type: "movie", external_id: "tt1", status: "completed", is_favorite: true };
+  const goneFav = { ...series, is_favorite: true };
+  const current = [favGame, otherGame, favMovie, goneFav];
+  const parsed = parseBackup(v2([
+    { ...strip(favGame), is_favorite: false },
+    { ...strip(otherGame), is_favorite: true },
+    strip(favMovie),
+    { ...strip(series), id: uuid(801), external_id: "tv:new", is_favorite: true },
+  ]), NOW);
+  for (const reverseUpdates of [false, true]) {
+    const plan = planRestore(parsed, lib(current), "me", seqId, NOW);
+    assert.ok(!plan.park.some((p) => p.id === B), "a favourite that stays is left alone");
+    assert.ok(plan.park.some((p) => p.id === S1), "a favourite being removed is cleared first");
+    const db = table(lib(current).items);
+    applyItems(plan, db, { reverseUpdates });
+    const favourites = [...db.rows.values()].filter((r) => r.is_favorite).map((r) => r.title).sort();
+    assert.deepEqual(favourites, ["Film", "Other", "Show"]);
+  }
+});
+
+test("watch history: current rows stay, the file's missing ones are added under the right title", () => {
+  const current = lib([series, game], { sessions: [session(W1, S1, T)] });
+  const parsed = parseBackup(v2([strip(series), strip(game)], [
+    strip(session(W1, S1, T, { watched_on: "2026-10-30" })), // same id: already here, current wins
+    strip(session(W0, S1, T)), // same watch, another id (an earlier restore): already here
+    strip(session(W9, S1, "2026-11-05T10:00:00Z", { watched_on: "2026-11-05" })), // missing: added
+    strip(session(WG, G1, T)), // a game has no episode history
+    strip(session(OK, GONE, T)), // its title isn't in the file
+  ]), NOW);
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  assert.equal(plan.sessions.length, 1);
+  assert.equal(plan.sessions[0].watched_on, "2026-11-05");
+  assert.equal(plan.sessions[0].item_id, S1);
+  assert.ok(![W1, W0, W9].includes(plan.sessions[0].id), "a fresh id");
+});
+
+const diary = (id, item_id, extra = {}) => ({
+  id, item_id, user_id: "u", logged_on: "2026-11-02", minutes: 90, rating: 4.5, note: "Good.",
+  is_rewatch: false, finished: false, created_at: T, ...extra,
+});
+const rating = (item_id, kind, key, extra = {}) => ({ item_id, user_id: "u", kind, key, rating: 4, note: null, updated_at: T, ...extra });
+const topPick = (id, item_id, month, position) => ({ id, item_id, user_id: "u", month, position, created_at: T });
+
+test("diary entries: current rows stay, duplicates by id or content are skipped, the rest added", () => {
+  const current = lib([series, game], { diaryEntries: [diary(D, G1)] });
+  const parsed = parseBackup(v2([strip(series), strip(game)], [], { diary_entries: [
+    strip(diary(D, G1, { note: "Edited in the file." })),
+    strip(diary(E, G1, { created_at: "2026-11-01T10:00:00.000+00:00" })), // same entry written another way
+    strip(diary(OK, G1, { logged_on: "2026-11-03" })),
+    strip(diary(A, S1)),
+    strip(diary(B, GONE)),
+  ] }), NOW);
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  assert.deepEqual(plan.diaryEntries.map((d) => [d.item_id, d.logged_on]), [[G1, "2026-11-03"], [S1, "2026-11-02"]]);
+  assert.ok(plan.diaryEntries.every((d) => d.user_id === "me" && ![OK, A].includes(d.id)));
+});
+
+test("episode ratings: the current rating wins on (title, kind, key); new keys are added; only for series and anime", () => {
+  const current = lib([series, game], { episodeRatings: [rating(S1, "episode", 3)] });
+  const parsed = parseBackup(v2([strip(series), strip(game)], [], { episode_ratings: [
+    strip(rating(S1, "episode", 3, { rating: 1 })),
+    strip(rating(S1, "season", 3)),
+    strip(rating(S1, "season", 3, { rating: 2 })), // a second copy in the file: first wins
+    strip(rating(G1, "episode", 1)),
+  ] }), NOW);
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  assert.deepEqual(plan.episodeRatings, [{ item_id: S1, kind: "season", key: 3, rating: 4, note: null, updated_at: T, user_id: "me" }]);
+});
+
+test("top picks: the current pick wins a month's slot or title; a removed title's pick frees its slot", () => {
+  const leaving = { ...series, id: C, external_id: "tv:leaving" };
+  const current = lib([series, game, leaving], { topPicks: [topPick(D, S1, "2026-12", 1), topPick(E, C, "2026-11", 2)] });
+  const parsed = parseBackup(v2([strip(series), strip(game)], [], { top_picks: [
+    strip(topPick(D, S1, "2026-12", 1)), // already here
+    strip(topPick(A, G1, "2026-12", 1)), // slot taken
+    strip(topPick(B, S1, "2026-12", 3)), // title already picked that month
+    strip(topPick(OK, G1, "2026-11", 2)), // slot held by a title being removed
+    strip(topPick(W1, G1, "2026-10", 1)),
+  ] }), NOW);
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  assert.deepEqual(plan.topPicks.map((p) => [p.item_id, p.month, p.position]), [[G1, "2026-11", 2], [G1, "2026-10", 1]]);
+  assert.ok(plan.topPicks.every((p) => p.user_id === "me" && ![OK, W1].includes(p.id)));
+});
+
+test("diary, rating and top pick rows Postgres would refuse are dropped", () => {
+  const parsed = parseBackup(v2([strip(series)], [], {
+    diary_entries: [strip(diary(A, S1, { minutes: 0 })), strip(diary(B, S1, { rating: 4.3 })), strip(diary(C, S1, { note: "x".repeat(2001) })), { ...strip(diary(D, S1)), id: "nope" }, strip(diary(E, S1, { minutes: null, rating: null, note: null }))],
+    episode_ratings: [strip(rating(S1, "episode", 1, { rating: null, note: null })), strip(rating(S1, "arc", 1)), strip(rating(S1, "episode", 100001)), strip(rating(S1, "episode", 2, { rating: null, note: "Fine." }))],
+    top_picks: [strip(topPick(A, S1, "2026-13", 1)), strip(topPick(B, S1, "2026-12", 6)), strip(topPick(C, S1, "2026-12", 5))],
+  }), NOW);
+  assert.deepEqual(parsed.diaryEntries.map((d) => d.id), [E]);
+  assert.deepEqual(parsed.episodeRatings.map((r) => r.key), [2]);
+  assert.deepEqual(parsed.topPicks.map((p) => p.id), [C]);
+  assert.deepEqual(Object.keys(parsed.diaryEntries[0]).sort(), ["created_at", "finished", "id", "is_rewatch", "item_id", "logged_on", "minutes", "note", "rating"]);
+});
+
+test("an older file without diary, ratings or picks leaves all of them where they are", () => {
+  const current = lib([series], {
+    sessions: [session(W1, S1, T)], diaryEntries: [diary(D, S1)],
+    episodeRatings: [rating(S1, "episode", 1)], topPicks: [topPick(E, S1, "2026-12", 1)],
+    notes: new Map([[S1, "Mine."]]),
+  });
+  for (const file of [JSON.stringify([strip(series)]), v2([strip(series)])]) {
+    const plan = planRestore(parseBackup(file, NOW), current, "me", seqId, NOW);
+    assert.deepEqual([plan.remove, plan.sessions, plan.diaryEntries, plan.episodeRatings, plan.topPicks, plan.notes], [[], [], [], [], [], []]);
+  }
+});
+
+test("export carries diary, episode ratings and top picks without user ids, and they round-trip", () => {
+  const backup = buildBackup([series, game], [], NONE, NOW, {
+    diaryEntries: [diary(D, G1)], episodeRatings: [rating(S1, "episode", 2)], topPicks: [topPick(E, G1, "2026-12", 1)],
+  });
+  for (const rows of [backup.diary_entries, backup.episode_ratings, backup.top_picks]) {
+    assert.equal(rows.length, 1);
+    assert.ok(!("user_id" in rows[0]));
+  }
+  const parsed = parseBackup(JSON.stringify(backup), NOW);
+  assert.deepEqual(parsed.diaryEntries, backup.diary_entries);
+  assert.deepEqual(parsed.episodeRatings, backup.episode_ratings);
+  assert.deepEqual(parsed.topPicks, backup.top_picks);
+  // On an empty account they rebuild under the new titles.
+  const plan = planRestore(parsed, lib([]), "me", seqId, NOW);
+  const byTitle = Object.fromEntries(plan.insert.map((i) => [i.title, i.id]));
+  assert.equal(plan.diaryEntries[0].item_id, byTitle.Game);
+  assert.equal(plan.episodeRatings[0].item_id, byTitle.Show);
+  assert.equal(plan.topPicks[0].item_id, byTitle.Game);
+});
+
+test("restoring the same file twice adds nothing the second time", () => {
+  const file = v2([strip(series)], [strip(session(W1, S1, T))], {
+    diary_entries: [strip(diary(D, S1))], episode_ratings: [strip(rating(S1, "season", 1))], top_picks: [strip(topPick(E, S1, "2026-12", 1))],
+  });
+  const first = planRestore(parseBackup(file, NOW), lib([]), "me", seqId, NOW);
+  const after = lib(first.insert, {
+    sessions: first.sessions, diaryEntries: first.diaryEntries, episodeRatings: first.episodeRatings, topPicks: first.topPicks,
+  });
+  const again = planRestore(parseBackup(file, NOW), after, "me", seqId, NOW);
+  assert.deepEqual([again.insert, again.remove, again.sessions, again.diaryEntries, again.episodeRatings, again.topPicks], [[], [], [], [], [], []]);
+});
+
+test("undo puts every title back as it was, without breaking a unique key on the way", () => {
+  const one = { ...series, id: A, external_id: "tv:1", title: "One", is_favorite: true };
+  const two = { ...series, id: B, external_id: "tv:2", title: "Two" };
+  const gone = { ...game, is_favorite: true };
+  const current = lib([one, two, gone], {
+    sessions: [session(W1, G1, T)], diaryEntries: [diary(D, G1)], topPicks: [topPick(E, G1, "2026-12", 1)],
+    notes: new Map([[A, "Old A."], [G1, "Game note."]]),
+  });
+  const parsed = parseBackup(v2([
+    { ...strip(one), external_id: "tv:2", is_favorite: false, notes: "New A." },
+    { ...strip(two), external_id: "tv:1", is_favorite: true, notes: "New B." },
+    { ...strip(game), id: uuid(900), external_id: "620", is_favorite: true, title: "Game again" },
+  ], [strip(session(W9, A, T))]), NOW);
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  assert.deepEqual(plan.remove, [], "the game matches by key, so it stays");
+
+  const removing = { ...plan, remove: [B] }; // force a removal too, as if the file lacked Two
+  for (const p of [plan, removing]) {
+    const db = table(current.items);
+    applyItems(p, db);
+    const undo = planUndo(p, current, "me");
+    db.remove(undo.deleteItems);
+    db.patch(undo.park);
+    db.insert(undo.reinsertItems, true);
+    db.patch(undo.restore);
+    assert.deepEqual([...db.rows.values()].map(pick).sort((x, y) => x.title.localeCompare(y.title)),
+      current.items.map(pick).sort((x, y) => x.title.localeCompare(y.title)));
+  }
+  const undo = planUndo(plan, current, "me");
+  assert.deepEqual(undo.deleteSessions, plan.sessions.map((s) => s.id));
+  assert.deepEqual(undo.putNotes, [{ item_id: A, user_id: "me", notes: "Old A." }]);
+  assert.deepEqual(undo.clearNotes, [B], "a note that didn't exist before is removed");
+  const undoRemoving = planUndo({ ...plan, remove: [G1] }, current, "me");
+  assert.equal(undoRemoving.reinsertChildren.sessions.length, 1, "a removed title's history comes back");
+  assert.equal(undoRemoving.reinsertChildren.diaryEntries.length, 1);
+  assert.equal(undoRemoving.reinsertChildren.topPicks.length, 1);
+  assert.deepEqual(undoRemoving.reinsertChildren.notes, [{ item_id: G1, user_id: "me", notes: "Game note." }]);
+  assert.equal(undoRemoving.reinsertItems[0].notes, null);
 });
 
 /* ---------- private notes ---------- */
@@ -286,59 +547,50 @@ test("export puts each title's note on its item, from item_notes, never items.no
   assert.ok(backup.items.every((i) => !("notes_loaded" in i) && !("user_id" in i)));
 });
 
-test("restore writes the file's notes to item_notes under the fresh ids, items.notes null", () => {
-  const parsed = parseBackup(v2(
-    [{ ...strip(series), notes: "  Watch with Sam.  " }, { ...strip(game), notes: "Bring a torch." }],
-  ), NOW);
-  const plan = planRestore(parsed, now([], new Map([[S1, "Older text."]])), "me", seqId, NOW);
-  assert.ok(plan.items.every((i) => i.notes === null), "items.notes is always sent as null");
-  const byTitle = Object.fromEntries(plan.items.map((i) => [i.title, i.id]));
+test("the file's note wins and remembers the one it replaces; same text writes nothing", () => {
+  const parsed = parseBackup(v2([
+    { ...strip(series), notes: "  Watch with Sam.  " },
+    { ...strip(game), notes: "Same." },
+    { ...strip(series), id: A, external_id: "tv:2", notes: "Brand new." },
+  ]), NOW);
+  const current = lib([series, game], { notes: new Map([[S1, "Older text."], [G1, "Same."]]) });
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  const added = plan.insert[0].id;
+  assert.ok(plan.insert.every((i) => i.notes === null), "items.notes is always sent as null");
   assert.deepEqual(plan.notes, [
-    { item_id: byTitle.Show, user_id: "me", notes: "Watch with Sam." },
-    { item_id: byTitle.Game, user_id: "me", notes: "Bring a torch." },
-  ], "file wins, trimmed, remapped to the new ids");
-  assert.ok(plan.notes.every((r) => r.item_id !== S1 && r.item_id !== G1));
+    { item_id: S1, user_id: "me", notes: "Watch with Sam.", previous: "Older text." },
+    { item_id: added, user_id: "me", notes: "Brand new.", previous: null },
+  ]);
 });
 
 test("a title the file has no note for keeps its current note", () => {
   const parsed = parseBackup(v2([strip(series), { ...strip(game), notes: null }]), NOW);
-  const current = new Map([[S1, "Kept."], [G1, "Also kept."], [GONE, "Not in the file."]]);
-  const plan = planRestore(parsed, now([], current), "me", seqId, NOW);
-  const byTitle = Object.fromEntries(plan.items.map((i) => [i.title, i.id]));
-  assert.deepEqual(
-    plan.notes.map((r) => [r.item_id, r.notes]),
-    [[byTitle.Show, "Kept."], [byTitle.Game, "Also kept."]],
-    "a note for a title not in the file is not restored",
-  );
+  const current = lib([series, game], { notes: new Map([[S1, "Kept."], [G1, "Also kept."]]) });
+  assert.deepEqual(planRestore(parsed, current, "me", seqId, NOW).notes, [], "no write, so nothing is lost");
 });
 
-test("blank notes are dropped, from the file and from current", () => {
+test("blank notes are never written", () => {
   const parsed = parseBackup(v2([
     { ...strip(series), notes: "   \n\t " },
     { ...strip(game), notes: "" },
     { ...strip(series), id: A, external_id: "tv:2", notes: "  " },
   ]), NOW);
-  const plan = planRestore(parsed, now([], new Map([[S1, "Current."], [A, "  "]])), "me", seqId, NOW);
-  const byId = new Map(plan.items.map((i) => [i.external_id, i.id]));
-  assert.deepEqual(plan.notes, [{ item_id: byId.get("tv:1"), user_id: "me", notes: "Current." }],
-    "a blank note in the file falls back to the current one; blank everywhere means no row");
-  assert.ok(plan.notes.every((r) => /\S/.test(r.notes)), "item_notes refuses blank notes");
+  const plan = planRestore(parsed, lib([series, game], { notes: new Map([[S1, "Current."]]) }), "me", seqId, NOW);
+  assert.deepEqual(plan.notes, []);
 });
 
 test("an old array backup with notes restores them", () => {
   const parsed = parseBackup(JSON.stringify([{ ...strip(series), notes: "From v1." }, strip(game)]), NOW);
-  assert.equal(parsed.watchSessions, null);
-  const plan = planRestore(parsed, now(), "me", seqId, NOW);
+  const plan = planRestore(parsed, lib([]), "me", seqId, NOW);
   assert.equal(plan.notes.length, 1);
   assert.equal(plan.notes[0].notes, "From v1.");
-  assert.equal(plan.notes[0].item_id, plan.items.find((i) => i.title === "Show").id);
+  assert.equal(plan.notes[0].item_id, plan.insert.find((i) => i.title === "Show").id);
 });
 
 test("notes round-trip through export and restore", () => {
   const backup = buildBackup([series, game], [], new Map([[G1, "Round trip."]]), NOW);
-  const plan = planRestore(parseBackup(JSON.stringify(backup), NOW), now(), "me", seqId, NOW);
-  assert.deepEqual(plan.notes.map((r) => r.notes), ["Round trip."]);
-  assert.equal(plan.notes[0].item_id, plan.items.find((i) => i.title === "Game").id);
+  const plan = planRestore(parseBackup(JSON.stringify(backup), NOW), lib([series, game]), "me", seqId, NOW);
+  assert.deepEqual(plan.notes, [{ item_id: G1, user_id: "me", notes: "Round trip.", previous: null }]);
 });
 
 test("a note Postgres would refuse drops its title rather than failing the batch", () => {
