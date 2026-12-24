@@ -21,7 +21,7 @@ async function seed() {
   ok(await sb.auth.signInWithPassword({ email: ACCOUNTS.a.email, password: PASSWORD }));
   ok(await sb.from("items").insert([
     { id: KEPT, user_id: id, media_type: "series", external_id: "restore:1", title: "Old name", progress: 1, status: "in_progress" },
-    { id: LEAVING, user_id: id, media_type: "game", external_id: "restore:2", title: "Leaving" },
+    { id: LEAVING, user_id: id, media_type: "game", external_id: "restore:2", title: "Leaving", progress: null, status: "backlog" },
   ]));
   ok(await sb.from("item_notes").insert([
     { item_id: KEPT, user_id: id, notes: "Mine." },
