@@ -4,7 +4,8 @@ import {
   buildBackup,
   parseBackup,
   planRestore,
-  planUndo,
+  restoreError,
+  restorePayload,
   parkedExternalId,
   normalizeItem,
   normalizeWatchSession,
@@ -12,8 +13,6 @@ import {
   isIsoDate,
   isTimestamp,
   noteText,
-  notesToRestore,
-  noteRows,
 } from "../src/lib/backup.ts";
 import { cleanNote } from "../src/lib/item-notes.ts";
 
@@ -257,7 +256,6 @@ function applyItems(plan, db, { reverseUpdates = false } = {}) {
   db.insert(plan.insert);
   db.remove(plan.remove);
 }
-const pick = (r) => ({ media_type: r.media_type, external_id: r.external_id, is_favorite: !!r.is_favorite, title: r.title });
 
 test("a title whose id is one of mine is updated in place and keeps its id", () => {
   const parsed = parseBackup(v2([{ ...strip(series), title: "Show (restored)" }]), NOW);
@@ -494,46 +492,6 @@ test("restoring the same file twice adds nothing the second time", () => {
   assert.deepEqual([again.insert, again.remove, again.sessions, again.diaryEntries, again.episodeRatings, again.topPicks], [[], [], [], [], [], []]);
 });
 
-test("undo puts every title back as it was, without breaking a unique key on the way", () => {
-  const one = { ...series, id: A, external_id: "tv:1", title: "One", is_favorite: true };
-  const two = { ...series, id: B, external_id: "tv:2", title: "Two" };
-  const gone = { ...game, is_favorite: true };
-  const current = lib([one, two, gone], {
-    sessions: [session(W1, G1, T)], diaryEntries: [diary(D, G1)], topPicks: [topPick(E, G1, "2026-12", 1)],
-    notes: new Map([[A, "Old A."], [G1, "Game note."]]),
-  });
-  const parsed = parseBackup(v2([
-    { ...strip(one), external_id: "tv:2", is_favorite: false, notes: "New A." },
-    { ...strip(two), external_id: "tv:1", is_favorite: true, notes: "New B." },
-    { ...strip(game), id: uuid(900), external_id: "620", is_favorite: true, title: "Game again" },
-  ], [strip(session(W9, A, T))]), NOW);
-  const plan = planRestore(parsed, current, "me", seqId, NOW);
-  assert.deepEqual(plan.remove, [], "the game matches by key, so it stays");
-
-  const removing = { ...plan, remove: [B] }; // force a removal too, as if the file lacked Two
-  for (const p of [plan, removing]) {
-    const db = table(current.items);
-    applyItems(p, db);
-    const undo = planUndo(p, current, "me");
-    db.remove(undo.deleteItems);
-    db.patch(undo.park);
-    db.insert(undo.reinsertItems, true);
-    db.patch(undo.restore);
-    assert.deepEqual([...db.rows.values()].map(pick).sort((x, y) => x.title.localeCompare(y.title)),
-      current.items.map(pick).sort((x, y) => x.title.localeCompare(y.title)));
-  }
-  const undo = planUndo(plan, current, "me");
-  assert.deepEqual(undo.deleteSessions, plan.sessions.map((s) => s.id));
-  assert.deepEqual(undo.putNotes, [{ item_id: A, user_id: "me", notes: "Old A." }]);
-  assert.deepEqual(undo.clearNotes, [B], "a note that didn't exist before is removed");
-  const undoRemoving = planUndo({ ...plan, remove: [G1] }, current, "me");
-  assert.equal(undoRemoving.reinsertChildren.sessions.length, 1, "a removed title's history comes back");
-  assert.equal(undoRemoving.reinsertChildren.diaryEntries.length, 1);
-  assert.equal(undoRemoving.reinsertChildren.topPicks.length, 1);
-  assert.deepEqual(undoRemoving.reinsertChildren.notes, [{ item_id: G1, user_id: "me", notes: "Game note." }]);
-  assert.equal(undoRemoving.reinsertItems[0].notes, null);
-});
-
 test("an older file never blanks or resets what a kept title has; new titles still get defaults", () => {
   const full = {
     ...series, status: "completed", is_favorite: true, is_private: false, progress: 12, hours_played: 40.5,
@@ -582,7 +540,7 @@ test("must be refused: restoring a file never makes a private title public", () 
   assert.deepEqual(plan.update, [{ id: A, patch: { is_private: true } }], "the file can still hide one");
 });
 
-test("a removed title's pick that holds a slot or title the file needs is cleared before the picks go in, and undo re-adds it", () => {
+test("a removed title's pick that holds a slot or title the file needs is cleared before the picks go in", () => {
   const leaving = { ...game, id: C, external_id: "999" };
   const slotHolder = topPick(E, C, "2026-11", 2);
   const elsewhere = topPick(W0, C, "2026-09", 4);
@@ -594,9 +552,8 @@ test("a removed title's pick that holds a slot or title the file needs is cleare
 
   // A stand-in top_picks table with both unique keys, written in importBacklog's order.
   const picks = new Map(current.topPicks.map((p) => [p.id, { ...p }]));
-  const insertPicks = (rows, skipExisting = false) => {
+  const insertPicks = (rows) => {
     for (const r of rows) {
-      if (skipExisting && picks.has(r.id)) continue;
       for (const p of picks.values()) {
         assert.ok(!(p.month === r.month && (p.position === r.position || p.item_id === r.item_id)), `pick ${r.id} collides`);
       }
@@ -605,12 +562,6 @@ test("a removed title's pick that holds a slot or title the file needs is cleare
   };
   for (const id of plan.clearTopPicks) picks.delete(id);
   insertPicks(plan.topPicks);
-  // Then a later step fails, before removed titles are deleted: undo.
-  const undo = planUndo(plan, current, "me");
-  for (const id of undo.deleteTopPicks) picks.delete(id);
-  insertPicks(undo.reinsertClearedPicks, true);
-  assert.deepEqual([...picks.keys()].sort(), [E, W0].sort(), "the account's picks are exactly as they were");
-  assert.deepEqual(undo.reinsertChildren.topPicks.map((p) => p.id).sort(), [E, W0].sort(), "and after removal they come back with the title");
 });
 
 /* ---------- private notes ---------- */
@@ -641,13 +592,10 @@ test("notes never lose text: the current note stays and a different file note is
   const added = plan.insert[0].id;
   assert.ok(plan.insert.every((i) => i.notes === null), "items.notes is always sent as null");
   assert.deepEqual(plan.notes, [
-    { item_id: S1, user_id: "me", notes: "Newer text written since.\n\nWatch with Sam.", previous: "Newer text written since." },
-    { item_id: added, user_id: "me", notes: "Brand new.", previous: null },
-    { item_id: C, user_id: "me", notes: "From the file.", previous: null },
+    { item_id: S1, user_id: "me", notes: "Newer text written since.\n\nWatch with Sam." },
+    { item_id: added, user_id: "me", notes: "Brand new." },
+    { item_id: C, user_id: "me", notes: "From the file." },
   ], "same text and a file note already inside the current one write nothing");
-  const undo = planUndo(plan, current, "me");
-  assert.deepEqual(undo.putNotes, [{ item_id: S1, user_id: "me", notes: "Newer text written since." }], "undo puts back the exact note");
-  assert.deepEqual(undo.clearNotes, [C]);
 });
 
 test("a title the file has no note for keeps its current note", () => {
@@ -677,7 +625,7 @@ test("an old array backup with notes restores them", () => {
 test("notes round-trip through export and restore", () => {
   const backup = buildBackup([series, game], [], new Map([[G1, "Round trip."]]), NOW);
   const plan = planRestore(parseBackup(JSON.stringify(backup), NOW), lib([series, game]), "me", seqId, NOW);
-  assert.deepEqual(plan.notes, [{ item_id: G1, user_id: "me", notes: "Round trip.", previous: null }]);
+  assert.deepEqual(plan.notes, [{ item_id: G1, user_id: "me", notes: "Round trip." }]);
 });
 
 test("a note Postgres would refuse drops its title rather than failing the batch", () => {
@@ -685,11 +633,57 @@ test("a note Postgres would refuse drops its title rather than failing the batch
   assert.deepEqual(parsed.items.map((i) => i.title), ["Game"]);
 });
 
-test("rollback note rows keep the snapshot's own item ids and skip blanks", () => {
-  assert.deepEqual(noteRows(new Map([[S1, "One."], [G1, " "]]), "me"), [{ item_id: S1, user_id: "me", notes: "One." }]);
-  assert.deepEqual(notesToRestore([], new Map([[S1, "x"]])), new Map());
-});
-
 test("the note rule matches item-notes' cleanNote", () => {
   for (const v of ["x", "  x  ", "", "   ", "\n", null, undefined, "a\nb"]) assert.equal(noteText(v), cleanNote(v), JSON.stringify(v));
+});
+
+/* ---------- sending the plan to the database ---------- */
+
+test("the payload carries every write in the plan, as plain JSON", () => {
+  const leaving = { ...game, id: C, external_id: "999" };
+  const current = lib([series, leaving], { topPicks: [topPick(E, C, "2026-11", 2)] });
+  const parsed = parseBackup(v2([{ ...strip(series), title: "Renamed", notes: "Hi." }, strip(game)], [strip(session(W1, S1, T))], {
+    diary_entries: [strip(diary(D, G1))], episode_ratings: [strip(rating(S1, "episode", 1))], top_picks: [strip(topPick(OK, G1, "2026-11", 2))],
+  }), NOW);
+  const plan = planRestore(parsed, current, "me", seqId, NOW);
+  const { user_id, ...payload } = restorePayload(plan, "me");
+  assert.equal(user_id, "me", "restore_backup refuses anyone else");
+  assert.deepEqual(Object.keys(payload).sort(), [
+    "clear_top_picks", "diary_entries", "episode_ratings", "insert", "notes", "park", "remove", "sessions", "top_picks", "update",
+  ], "the lists restore_backup asks for");
+  const { idFor: _ids, kept: _kept, ...writes } = plan;
+  assert.deepEqual(Object.values(payload).map((v) => JSON.stringify(v)).sort(), Object.values(writes).map((v) => JSON.stringify(v)).sort());
+  assert.deepEqual(JSON.parse(JSON.stringify(payload)), payload, "nothing is lost on the way");
+  assert.ok([payload.update, payload.insert, payload.sessions, payload.diary_entries, payload.episode_ratings, payload.clear_top_picks, payload.top_picks, payload.notes, payload.remove].every((l) => l.length === 1));
+});
+
+test("a restore the database turned down says nothing changed, without its raw text", () => {
+  assert.equal(restoreError({ code: "P0001", message: "A title changed on another device while restoring." }).error,
+    "Restore failed and nothing was changed. A title changed on another device while restoring. Try again.");
+  assert.equal(restoreError({ code: "57014", message: "canceling statement due to statement timeout" }).error,
+    "Restore failed and nothing was changed. It took too long. Try again.");
+  for (const code of ["42501", "22P02", "PGRST202", "PGRST301"]) {
+    assert.equal(restoreError({ code, message: "raw text" }).error, "Restore failed and nothing was changed. Try again.", code);
+  }
+});
+
+test("must never claim nothing changed when the answer was lost", () => {
+  for (const code of ["", undefined, null, 20, "504", "08006", "PGRST000", "PGRST001", "PGRST003"]) {
+    const { error: said, unsure } = restoreError({ code, message: "TypeError: Failed to fetch" });
+    assert.equal(unsure, true);
+    assert.match(said, /can't tell/, String(code));
+    assert.match(said, /finished completely or changed nothing/);
+    assert.doesNotMatch(said, /Restore failed|TypeError/);
+  }
+});
+
+test("a retry that meets its own earlier attempt says to look before trying again", () => {
+  assert.match(restoreError({ code: "23505", message: "duplicate key" }).error, /this try changed nothing\. Reload/);
+});
+
+test("must be refused: a file with no readable titles, which would empty the library", () => {
+  for (const file of [[], [{ id: "not-an-id", title: "x" }], { format: "backlog-backup", version: 2, items: [] },
+    { format: "backlog-backup", version: 2, items: [{ title: "No id" }] }]) {
+    assert.match(parseBackup(JSON.stringify(file)).error, /no titles/);
+  }
 });

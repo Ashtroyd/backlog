@@ -103,8 +103,6 @@ export type RatingInsert = BackupEpisodeRating & { user_id: string };
 export type TopPickInsert = BackupTopPick & { user_id: string };
 /** A row of `item_notes`; `notes` is trimmed and never blank. */
 export type NoteInsert = { item_id: string; user_id: string; notes: string };
-/** A note to upsert, with the note it replaces (null when there was none), for undo. */
-export type NoteWrite = NoteInsert & { previous: string | null };
 /** An `items` update by id. */
 export type ItemPatch = { id: string; patch: Record<string, unknown> };
 
@@ -126,31 +124,9 @@ export type RestorePlan = {
   diaryEntries: DiaryInsert[];
   episodeRatings: RatingInsert[];
   topPicks: TopPickInsert[];
-  notes: NoteWrite[];
+  notes: NoteInsert[];
   /** How many current titles stay (matched to the file). */
   kept: number;
-};
-
-export type UndoPlan = {
-  deleteSessions: string[];
-  deleteDiaryEntries: string[];
-  deleteEpisodeRatings: { item_id: string; kind: string; keys: number[] }[];
-  deleteTopPicks: string[];
-  /** Picks `clearTopPicks` deleted, re-added while their titles still exist (skipped if still there). */
-  reinsertClearedPicks: Record<string, unknown>[];
-  putNotes: NoteInsert[];
-  clearNotes: string[];
-  deleteItems: string[];
-  park: ItemPatch[];
-  reinsertItems: Record<string, unknown>[];
-  restore: ItemPatch[];
-  reinsertChildren: {
-    sessions: Record<string, unknown>[];
-    diaryEntries: Record<string, unknown>[];
-    episodeRatings: Record<string, unknown>[];
-    topPicks: Record<string, unknown>[];
-    notes: NoteInsert[];
-  };
 };
 
 /** What the account holds now (raw rows from the database), read before anything changes. */
@@ -519,6 +495,9 @@ function readVersion(v: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && n >= 1 ? n : null;
 }
 
+/** Restoring a file with no titles would delete the whole library, so it's refused. */
+const NO_TITLES = "That file has no titles we can read, so nothing was changed.";
+
 /**
  * Reads a backup file. Version 1 (a bare array) and older version 2 files
  * lack some arrays; a missing array means the file has nothing of that kind,
@@ -536,8 +515,10 @@ export function parseBackup(
     return { error: "Couldn't read that file." };
   }
   if (Array.isArray(parsed)) {
+    const items = cleanItems(parsed, stamp);
+    if (!items.length) return { error: NO_TITLES };
     return {
-      items: cleanItems(parsed, stamp), watchSessions: [], diaryEntries: [], episodeRatings: [], topPicks: [],
+      items, watchSessions: [], diaryEntries: [], episodeRatings: [], topPicks: [],
       itemKeys: itemKeysOf(parsed),
     };
   }
@@ -550,39 +531,16 @@ export function parseBackup(
   if (version > BACKUP_VERSION) {
     return { error: "That backup is from a newer version of Backlog. Reload and try again." };
   }
+  const items = cleanItems(file.items, stamp);
+  if (!items.length) return { error: NO_TITLES };
   return {
-    items: cleanItems(file.items, stamp),
+    items,
     watchSessions: cleanRows(file.watch_sessions, normalizeWatchSession, stamp),
     diaryEntries: cleanRows(file.diary_entries, normalizeDiaryEntry, stamp),
     episodeRatings: cleanRows(file.episode_ratings, normalizeEpisodeRating, stamp),
     topPicks: cleanRows(file.top_picks, normalizeTopPick, stamp),
     itemKeys: itemKeysOf(file.items),
   };
-}
-
-/**
- * The note each restored title should have, keyed by the file's item id:
- * the file's own note, or else the current note for that id (a file from
- * an older version may have none). Blank notes are dropped.
- */
-export function notesToRestore(
-  items: Pick<BackupItem, "id" | "notes">[],
-  current: ReadonlyMap<string, string>,
-): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const { id, notes } of items) {
-    const text = noteText(notes) ?? noteText(current.get(id));
-    if (text) out.set(id, text);
-  }
-  return out;
-}
-
-/** `item_notes` rows that put a snapshot back under its own item ids (for rollback). */
-export function noteRows(notes: ReadonlyMap<string, string>, userId: string): NoteInsert[] {
-  return [...notes].flatMap(([item_id, text]) => {
-    const clean = noteText(text);
-    return clean ? [{ item_id, user_id: userId, notes: clean }] : [];
-  });
 }
 
 /* ---------- restore in place ---------- */
@@ -797,7 +755,7 @@ export function planRestore(
     topPicks.push({ ...p, id: newId(), item_id, user_id: userId });
   }
   // Those removed titles' picks are only deleted last, so any that hold a
-  // slot or title a new pick needs are cleared first (undo puts them back).
+  // slot or title a new pick needs are cleared first.
   const wanted = new Set(topPicks.flatMap((p) => [`s|${p.month}|${p.position}`, `i|${p.month}|${p.item_id}`]));
   const clearTopPicks = (current.topPicks as Row[])
     .filter((p) => !live(p) && (
@@ -806,12 +764,12 @@ export function planRestore(
     .map((p) => String(p.id));
 
   // 4. Notes: never drop text (see mergeNote). Unchanged notes aren't written.
-  const notes: NoteWrite[] = [];
+  const notes: NoteInsert[] = [];
   for (const f of parsed.items) {
     const item_id = idFor.get(f.id)!;
     const previous = inserted.has(item_id) ? null : noteText(current.notes.get(item_id));
     const text = mergeNote(previous, f.notes);
-    if (text && text !== previous) notes.push({ item_id, user_id: userId, notes: text, previous });
+    if (text && text !== previous) notes.push({ item_id, user_id: userId, notes: text });
   }
 
   return {
@@ -821,57 +779,41 @@ export function planRestore(
   };
 }
 
-/**
- * How to put the account back as it was if a restore fails part way. Every
- * step is safe to run whether or not the matching forward step happened:
- * deleting rows that were never added does nothing, and re-adding removed
- * rows skips any that are still there.
- *
- * Order: drop added child rows, put notes back, drop added titles, park every
- * title the restore touched, re-add removed titles (parked), then set every
- * touched title back to its snapshot, then re-add removed titles' child rows.
- */
-export function planUndo(plan: RestorePlan, current: CurrentLibrary, userId: string): UndoPlan {
-  const byId = new Map((current.items as Row[]).map((r) => [String(r.id), r]));
-  const touched = [...new Set([...plan.park, ...plan.update].map((p) => p.id).concat(plan.remove))];
-  const removed = new Set(plan.remove);
-  const ofRemoved = (rows: unknown[]) => (rows as Row[]).filter((r) => removed.has(String(r.item_id)));
-
-  const ratingGroups = new Map<string, { item_id: string; kind: string; keys: number[] }>();
-  for (const r of plan.episodeRatings) {
-    const k = `${r.item_id}|${r.kind}`;
-    if (!ratingGroups.has(k)) ratingGroups.set(k, { item_id: r.item_id, kind: r.kind, keys: [] });
-    ratingGroups.get(k)!.keys.push(r.key);
-  }
-  const added = new Set(plan.insert.map((i) => i.id));
-  const keptNotes = plan.notes.filter((n) => !added.has(n.item_id));
-  const snapshot = (id: string): Row => {
-    const raw = byId.get(id)!;
-    const out: Row = {};
-    for (const k of Object.keys(ITEM_COLUMNS)) if (k !== "notes" && k in raw) out[k] = raw[k];
-    return out;
-  };
-
+/** What `restore_backup` in the database takes: the plan's writes, under its own names. It refuses a `userId` that isn't who is signed in. */
+export function restorePayload(plan: RestorePlan, userId: string) {
   return {
-    deleteSessions: plan.sessions.map((s) => s.id),
-    deleteDiaryEntries: plan.diaryEntries.map((d) => d.id),
-    deleteEpisodeRatings: [...ratingGroups.values()],
-    deleteTopPicks: plan.topPicks.map((p) => p.id),
-    reinsertClearedPicks: (current.topPicks as Row[]).filter((p) => plan.clearTopPicks.includes(String(p.id))),
-    putNotes: keptNotes.flatMap((n) => (n.previous ? [{ item_id: n.item_id, user_id: userId, notes: n.previous }] : [])),
-    clearNotes: keptNotes.filter((n) => !n.previous).map((n) => n.item_id),
-    deleteItems: plan.insert.map((i) => i.id),
-    park: touched.map((id) => ({ id, patch: { external_id: parkedExternalId(id), is_favorite: false } })),
-    reinsertItems: plan.remove.map((id) => ({
-      ...byId.get(id)!, notes: null, external_id: parkedExternalId(id), is_favorite: false,
-    })),
-    restore: touched.map((id) => ({ id, patch: snapshot(id) })),
-    reinsertChildren: {
-      sessions: ofRemoved(current.sessions),
-      diaryEntries: ofRemoved(current.diaryEntries),
-      episodeRatings: ofRemoved(current.episodeRatings),
-      topPicks: ofRemoved(current.topPicks),
-      notes: noteRows(new Map([...current.notes].filter(([id]) => removed.has(id))), userId),
-    },
+    user_id: userId,
+    park: plan.park,
+    update: plan.update,
+    insert: plan.insert,
+    sessions: plan.sessions,
+    diary_entries: plan.diaryEntries,
+    episode_ratings: plan.episodeRatings,
+    clear_top_picks: plan.clearTopPicks,
+    top_picks: plan.topPicks,
+    notes: plan.notes,
+    remove: plan.remove,
   };
+}
+
+/**
+ * What to tell someone when `restore_backup` returns an error. A code from
+ * the database, or from the API in front of it, means the restore was turned
+ * down and nothing changed. With no such code the answer was lost on the way
+ * (signal dropped, a gateway gave up), so it may have finished: `unsure`.
+ */
+export function restoreError(error: { code?: unknown; message?: string }): { error: string; unsure?: boolean } {
+  const code = String(error.code ?? "");
+  // 08… and PGRST00… are the API losing touch with the database, so no answer either.
+  const answered = /^(?!08)[0-9A-Z]{5}$/.test(code) || /^PGRST(?!00)\d+$/.test(code);
+  if (!answered) {
+    return { unsure: true, error: "The connection dropped, so we can't tell if your backup was restored. It either finished completely or changed nothing. Reload to see. Restoring the same file again is safe." };
+  }
+  // A row this restore adds is already there: an earlier try has probably just landed.
+  if (code === "23505") {
+    return { error: "Your library changed while restoring, so this try changed nothing. Reload, then restore again if anything is missing." };
+  }
+  // P0001 is a message restore_backup wrote for people to read.
+  const why = code === "P0001" && error.message ? ` ${error.message}` : code === "57014" ? " It took too long." : "";
+  return { error: `Restore failed and nothing was changed.${why} Try again.` };
 }
