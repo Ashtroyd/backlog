@@ -46,7 +46,7 @@ Use these before writing your own. CSS classes are in `globals.css`; utilities o
 | Long text | `<div className="form-text"><textarea className="form-area" /></div>` in a `list-group` |
 | Action row | `form-action` on a button, link or file `<label>`; add `btn-destructive` for red |
 | Note under a group | `form-foot`, or `footnote` on `<ListGroup>` |
-| Fields | `field` on an input, select or textarea; `<SearchField value onValueChange>` |
+| Fields | `field` on an input, select or textarea; `<SearchField value onValueChange>`. Focus is a thin grey inner ring and an orange caret, never an orange glow |
 | Choices | `<Segmented label options value onChange>`; `<SegmentedNav>` for links; `<WordFilter>` for words with counts |
 | Posters in a row | `shelf` with `[--shelf-w:8rem]` |
 | Feedback | `<ProgressBar value max mark done>`, `<EmptyState title action>`, `<Notice kind="error" action>` from `ui/Feedback` |

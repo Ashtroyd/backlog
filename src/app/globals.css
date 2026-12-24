@@ -350,8 +350,12 @@ body {
   background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
+:is(input, textarea) {
+  caret-color: var(--accent);
+}
+
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -541,14 +545,15 @@ body {
   :is(.field, .value-field):focus-visible {
     outline: none;
   }
-  /* On a touch screen the caret is enough. A select has none. */
+  /* Thin and grey: a thick coloured outline looks like Android's. On a touch
+     screen the caret is enough. A select has none. */
   select.field:focus-visible {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+    box-shadow: inset 0 0 0 2px var(--label-2);
   }
   @media (hover: hover) {
     .value-field:focus-visible,
     .field:is(:focus-visible, :focus-within) {
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+      box-shadow: inset 0 0 0 2px var(--label-2);
     }
   }
   /* A date or number at the end of a row, as wide as what is in it. */
@@ -730,7 +735,6 @@ body {
     min-height: 2.75rem;
     background: none;
     color: var(--label);
-    caret-color: var(--accent);
   }
   .form-row:not([data-text]) > .form-value {
     text-align: right;
@@ -748,7 +752,6 @@ body {
     field-sizing: content;
     background: none;
     color: var(--label);
-    caret-color: var(--accent);
     font-size: 1.0625rem;
     line-height: 1.375rem;
   }
@@ -779,7 +782,7 @@ body {
     color: var(--label-2);
   }
   .form-action:is(:focus-visible, :has(> input:focus-visible)) {
-    outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    outline: 3px solid var(--accent);
     outline-offset: -3px;
     border-radius: 16px;
   }
@@ -794,7 +797,7 @@ body {
   @media (prefers-contrast: more) {
     .form-row:has(> .form-value:focus),
     .form-area:focus {
-      box-shadow: inset 0 0 0 2px var(--accent);
+      box-shadow: inset 0 0 0 2px var(--label-2);
     }
   }
 
@@ -852,7 +855,7 @@ body {
     outline: none;
   }
   .word-filter > button:focus-visible > span {
-    outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    outline: 3px solid var(--accent);
     outline-offset: -1px;
   }
   .word-filter > button:hover > span {
@@ -1030,20 +1033,19 @@ body {
   }
 }
 
-/* Older fields style themselves: a soft glow that follows their corners, not
-   a square outline. Bare inputs sit inside a field that shows the ring. */
+/* Older fields style themselves: the same thin grey ring, inside their corners. Bare inputs sit inside a field that shows the ring. */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
 textarea:focus-visible,
 select:not(.pulldown > select):focus-visible {
   outline: none;
 }
 select[class*="rounded"]:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: inset 0 0 0 2px var(--label-2);
 }
 @media (hover: hover) {
   input[class*="rounded"]:not([type="checkbox"]):not([type="radio"]):focus-visible,
   textarea[class*="rounded"]:focus-visible {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+    box-shadow: inset 0 0 0 2px var(--label-2);
   }
 }
 

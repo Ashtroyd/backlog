@@ -705,7 +705,7 @@ export default function Library({
                 >
                   <div className="flex items-stretch">
                     {selecting && (
-                      <label className="-mr-4 flex cursor-pointer items-center px-4 has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-accent/55">
+                      <label className="-mr-4 flex cursor-pointer items-center px-4 has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-accent">
                         <input
                           type="checkbox"
                           aria-label={`Select ${item.title}`}
@@ -758,7 +758,7 @@ export default function Library({
                   onRemove={removeTitle}
                 />
                 {selecting && (
-                  <label className="absolute inset-0 z-20 cursor-pointer rounded-poster p-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent/55">
+                  <label className="absolute inset-0 z-20 cursor-pointer rounded-poster p-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
                     <input
                       type="checkbox"
                       checked={checked.has(item.id)}
