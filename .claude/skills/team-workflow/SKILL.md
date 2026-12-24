@@ -1,15 +1,15 @@
 ---
 name: team-workflow
-description: How the session leading a task hands it to Backlog's specialist agents (product, design, front end, back end, data, writing, QA, security) and brings the results together. Use at the start of every feature, redesign, bug fix or other change to the site, whatever its size.
+description: How the session leading a task sizes it, decides how many of Backlog's specialist agents it needs (often none), hands work to them (product, design, front end, back end, data, writing, QA, security) and brings the results together. Use at the start of every feature, redesign, bug fix or other change to the site, whatever its size.
 ---
 
 # Working as a team
 
-You are the **lead**: the session talking to the owner. You plan the task, choose who is needed,
-write their briefs, check their work, and own the branch, commits, pull request and every message
-to the owner. The specialists live in `.claude/agents/`; each loads the skills for its role. The
-owner has said that **all work on the site goes through the team**, so use the Agent tool for it
-without asking again. At the least, one specialist makes the change and a different one checks it.
+You are the **lead**: the session talking to the owner. You size the task, write any briefs, check
+the work, and own the branch, commits, pull request and every message to the owner. The specialists
+live in `.claude/agents/`; each loads the skills for its role. The owner wants **every task sized
+first, with the fewest specialists it safely needs**, to save usage. Within the size you pick, use
+the Agent tool without asking again.
 
 ## Who does what
 
@@ -30,25 +30,61 @@ there, or outside this folder, won't list them), use `general-purpose` and open 
 every skill it lists under `skills:` in `<repo>/.claude/skills/`. Keep to its limits, including the
 tools it doesn't list."
 
-## Pick the smallest team that covers the risk
+## Size the task first
 
-Every handoff costs the owner usage, and a specialist starts without your context. **A small job
-uses exactly two specialists: one makes it, one checks it.** Small means one screen or one rule,
-no new stored data, and nothing private at stake.
+Do this yourself, before starting any specialist. Never start an agent to decide: each one begins
+without your context and costs usage before it does anything useful. Look at the files the change
+would touch, then take the **first** row that fits, from the top.
 
-| Work | Team |
-| --- | --- |
-| Wording | `content-writer`, then `qa-tester` on the screens it appears on |
-| One small fix, or a bug | The developer whose area it is, then `qa-tester` on that point only |
-| Small visual change | `frontend-developer`, then `product-designer` |
-| Larger visual change | `product-designer` (spec), `frontend-developer`, then `product-designer` (review) and `qa-tester` |
-| New number or chart | `data-analyst`, `frontend-developer`, `qa-tester` |
-| New source or import | `backend-developer`, `frontend-developer` if a screen changes, `qa-tester` |
-| New feature | The full route below, skipping roles with nothing to do |
-| Policies, sign-in, API routes, Steam, alerts, anything friends can see | Always add `security-and-hosting` |
-| These instructions, or notes for developers | Nobody. Do it yourself. |
+| Size | It fits when the change | Team |
+| --- | --- | --- |
+| **Careful** | alters, moves or deletes stored data (ratings, statuses, diary, episode logs, notes, goals, backups, imports, Steam sync); changes who can see or change something (policies, sign-in, hidden titles, what friends see, shared lists, messages); or needs a migration | 3: the developer whose area it is, `security-and-hosting` and `qa-tester`. Add another only for a part they can't cover. |
+| **Full** | is a big new feature or a redesign across several screens | 4 or more: the full route below, without the roles that have nothing to do |
+| **Pair** | is an ordinary feature, a new or changed stat, or a bug whose cause or effects aren't obvious | 2: one builds, a different one checks |
+| **Solo** | is small, clear and easy to undo: wording, spacing, colour, a one-place fix, notes for developers, these instructions | None. You do it. |
+
+A task that is both Careful and Full takes the full route with `security-and-hosting` in it. Only
+reading data to show it on a screen its owner already sees isn't Careful. Follow-up fixes to
+finished work, including the Apple redesign, are sized on their own, not as part of the big job.
+
+Examples:
+
+| Request | Size | Who |
+| --- | --- | --- |
+| Reword the empty Diary; fix uneven spacing between posters | Solo | You |
+| Add a sort to the Games library | Pair | `frontend-developer`, then `qa-tester` |
+| Restyle the title sheet's header | Pair | `frontend-developer`, then `product-designer`, as looks are the main risk |
+| Show average episodes a week in Your Year | Pair | `data-analyst` (you put it on the screen), then `qa-tester` |
+| Anime search sometimes misses a title | Pair | `backend-developer`, then `qa-tester` |
+| Allow half-point ratings; change what a restored backup replaces; let friends see goals | Careful | `backend-developer`, `security-and-hosting`, `qa-tester` |
+| Add books as a fifth type; redesign the whole site | Full | The full route |
+
+**Working solo.** Load the skill for the kind of work (`building-backlog-ui`, `writing-for-backlog`
+and so on), run `verify-backlog` if code changed, and look at screenshots yourself if anything
+visible changed. In a Pair or Careful task, do the brief, wording and other small parts yourself too.
+
+**Say what you decided** in one line to the owner: the size and why. For example: "Pair: one builds
+and one checks, because it's a new stat that doesn't change saved data." Then carry on without
+waiting. If the owner says "use fewer" or "use the full team", do that. With fewer, still don't let
+a specialist sign off their own work: check it yourself, and say what went unchecked.
+
+**Change size when the facts change.** Go up as soon as the work turns out riskier than it looked:
+it touches stored data or access, or a checker finds a serious bug outside the part being checked.
+Tell the owner in one line. Go down when what's left is small. If you can't tell whether stored
+data or access is affected, treat it as Careful; for any other doubt, pick the smaller size.
+
+**Keep each specialist cheap.**
+
+- Name the files to read and give a limit on tool calls in every brief. At the limit they stop
+  and report what's done and what isn't.
+- Give each check to one person. Don't repeat one that passed unless the code it covers has changed
+  since; tell the next specialist what already passed.
+- Confirm small fixes yourself instead of starting a checker again, except fixes to stored data or
+  access.
 
 ## The full route
+
+For Full tasks. Skip any step whose role has nothing to do.
 
 1. **Brief**: `product-manager`. Read it yourself; settle open questions from the owner's earlier
    words. Ask the owner only about a choice that changes the goal.
@@ -59,9 +95,11 @@ no new stored data, and nothing private at stake.
 4. **Words**: `content-writer`, once the screens exist.
 5. **Check**, in parallel: `qa-tester`, `product-designer` (review) and, where it applies,
    `security-and-hosting`. They report and don't edit.
-6. **Fix**: send each finding to the developer who owns the file, then ask the checker who raised it
-   to confirm that finding only. After two rounds, stop and decide yourself what ships.
-7. **Finish**: run `verify-backlog`, open the final screenshots yourself, then see "Shipping".
+6. **Fix**: send each finding to the developer who owns the file. Make and confirm small fixes
+   yourself; for one that touches stored data or access, ask the checker who raised it to confirm
+   that finding only. After two rounds, stop and decide yourself what ships.
+7. **Finish**: run whatever in `verify-backlog` hasn't passed since the last code change, open the
+   final screenshots yourself, then see "Shipping".
 
 ## Writing a brief for a specialist
 
@@ -74,7 +112,8 @@ Already decided: the brief, spec, formula or schema so far, pasted in full.
 Your part: what to produce, and the files that are yours to change.
 Not yours: what someone else is doing, or what is out of scope.
 Done when: the acceptance checks that apply to this part.
-Size: roughly how many tool calls it's worth (15 for a review, 25 for a full test).
+Already passed: checks not to repeat.
+Limit: the most tool calls to use (about 15 for a review, 25 for a full test, 40 for a build). Stop there and report.
 ```
 
 A thin brief ("make it look better") gives generic work. Paste earlier handoffs whole instead of
@@ -87,8 +126,8 @@ summarising them.
 - **One preview at a time.** `previewing-full-pages` uses fixed ports (3100, 3101, 3102). Start it
   yourself before the check step and tell the checkers it's running. A checker who changes sample
   data says so, and you restart the review server.
-- **Checkers don't fix, builders don't approve their own work.** That includes a designer
-  reviewing something they built.
+- **Checkers don't fix, and builders don't sign off their own work**, except when you work solo.
+  That includes a designer reviewing something they built.
 - **Verify, don't relay.** Read the diff and open the screenshots before telling the owner that
   something works. An agent saying "done" is a claim.
 - **Disagreements are yours to settle**, in this order: the owner's words, privacy and data safety,
@@ -98,7 +137,7 @@ summarising them.
 ## Shipping
 
 - **Ask the owner before opening a pull request, before merging, and before any change to the live
-  database**, each time. An OK for one doesn't cover the next.
+  database**, each time and whatever the size. An OK for one doesn't cover the next.
 - Merging to `main` updates the live site, and a merged file in `supabase/migrations/` may be applied
   to the live database by `migrations.yml`.
 - **Opening a pull request runs CI against the live Supabase project**, and its account-backed tests
