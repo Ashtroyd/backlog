@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
-import { supabase } from "@/lib/supabase";
+import { resetEmailError } from "@/lib/password";
+import { getLinkState, subscribeToLink, supabase } from "@/lib/supabase";
 import { ThemeToggle } from "./ThemeToggle";
 import {
   ChatIcon,
@@ -32,9 +33,22 @@ const FEATURES = [
   },
 ];
 
+type Mode = "login" | "signup" | "forgot";
+
+const WORDS = {
+  login: { title: "Welcome back", intro: "Log in — your library syncs across devices.", submit: "Log in" },
+  signup: { title: "Create your account", intro: "One account, four backlogs — free.", submit: "Sign up" },
+  forgot: { title: "Reset your password", intro: "We'll email you a link to choose a new one.", submit: "Send reset link" },
+};
+
 /** Landing for signed-out visitors: what Backlog is, plus the login card. */
 export function AuthScreen() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const link = useSyncExternalStore(subscribeToLink, getLinkState, () => null);
+  const [picked, setMode] = useState<Mode | null>(null);
+  const mode = picked ?? (link === "failed" ? "forgot" : "login");
+  const emailRef = useRef<HTMLInputElement>(null);
+  // Goes up when the form changes, so a late answer to the old one is dropped.
+  const form = useRef(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -45,30 +59,43 @@ export function AuthScreen() {
     e.preventDefault();
     setError(null);
     setPending(true);
+    const sentFrom = form.current;
+    const current = () => form.current === sentFrom;
     try {
       if (mode === "login") {
         const { error: err } = await supabase.auth.signInWithPassword({
           email,
           password,
         });
-        if (err) setError(err.message);
+        if (err && current()) setError(err.message);
         // Success: the auth listener swaps in the app.
+      } else if (mode === "forgot") {
+        const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin,
+        });
+        if (!current()) return;
+        if (err) setError(resetEmailError(err));
+        // The same words whether or not there is an account.
+        else setMessage("If there's an account for that email, a reset link is on its way. Check spam too.");
       } else {
         const { data, error: err } = await supabase.auth.signUp({
           email,
           password,
         });
+        if (!current()) return;
         if (err) setError(err.message);
         else if (!data.session) {
           setMessage("Check your inbox to confirm your email, then log in.");
         }
       }
     } finally {
-      setPending(false);
+      if (current()) setPending(false);
     }
   }
 
-  function switchMode(next: "login" | "signup") {
+  function switchMode(next: Mode) {
+    form.current += 1;
+    setPending(false);
     setMode(next);
     setError(null);
     setMessage(null);
@@ -114,69 +141,98 @@ export function AuthScreen() {
           transition={{ duration: 0.4, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
           className="mx-auto w-full max-w-90"
         >
-          <h2 className="text-[1.375rem] font-bold leading-7 tracking-[-0.018em] text-ink max-lg:text-center">
-            {mode === "login" ? "Welcome back" : "Create your account"}
-          </h2>
-          <p className="mt-1 text-subhead leading-5 text-muted max-lg:text-center">
-            {mode === "login"
-              ? "Log in — your library syncs across devices."
-              : "One account, four backlogs — free."}
-          </p>
-
-          {message ? (
-            <div role="status" className="mt-5">
-              <Notice>{message}</Notice>
-            </div>
+          {link === "checking" ? (
+            <p role="status" className="flex items-center justify-center gap-2.5 py-10 text-subhead text-muted">
+              <SpinnerIcon className="h-4 w-4 animate-spin" />
+              Checking your link…
+            </p>
           ) : (
-            <form onSubmit={handleSubmit} className="mt-5">
-              <div className="list-group">
-                <div className="form-row" data-text="">
-                  <label htmlFor="email" className="form-label">Email</label>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="form-value"
-                    placeholder="you@example.com"
-                  />
-                </div>
-                <div className="form-row" data-text="">
-                  <label htmlFor="password" className="form-label">Password</label>
-                  <input
-                    id="password"
-                    type="password"
-                    autoComplete={mode === "login" ? "current-password" : "new-password"}
-                    required
-                    minLength={mode === "signup" ? 8 : undefined}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="form-value"
-                    placeholder={mode === "signup" ? "At least 8 characters" : "••••••••"}
-                  />
-                </div>
-              </div>
-              {error && <p role="alert" className="mt-2 px-4 text-footnote text-danger">{error}</p>}
+            <>
+              <h2 className="text-[1.375rem] font-bold leading-7 tracking-[-0.018em] text-ink max-lg:text-center">
+                {WORDS[mode].title}
+              </h2>
+              <p className="mt-1 text-subhead leading-5 text-muted max-lg:text-center">
+                {WORDS[mode].intro}
+              </p>
 
-              <button type="submit" disabled={pending} className="btn btn-large btn-prominent mt-5 w-full">
-                {pending && <SpinnerIcon className="h-4 w-4 animate-spin" />}
-                {mode === "login" ? "Log in" : "Sign up"}
-              </button>
-            </form>
+              {message ? (
+                <div role="status" className="mt-5">
+                  <Notice>{message}</Notice>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="mt-5">
+                  {picked === null && link === "failed" && (
+                    <Notice kind="error" className="mb-5">
+                      That link didn&apos;t work. It may have expired or been used already. Send a new one.
+                    </Notice>
+                  )}
+                  <div className="list-group">
+                    <div className="form-row" data-text="">
+                      <label htmlFor="email" className="form-label">Email</label>
+                      <input
+                        ref={emailRef}
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="form-value"
+                        placeholder="you@example.com"
+                      />
+                    </div>
+                    {mode !== "forgot" && (
+                      <div className="form-row" data-text="">
+                        <label htmlFor="password" className="form-label">Password</label>
+                        <input
+                          id="password"
+                          type="password"
+                          autoComplete={mode === "login" ? "current-password" : "new-password"}
+                          required
+                          minLength={mode === "signup" ? 8 : undefined}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          className="form-value"
+                          placeholder={mode === "signup" ? "At least 8 characters" : "••••••••"}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {error && <p role="alert" className="mt-2 px-4 text-footnote text-danger">{error}</p>}
+                  {mode === "login" && (
+                    <div className="mt-3 flex justify-end px-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          switchMode("forgot");
+                          emailRef.current?.focus();
+                        }}
+                        className="btn-plain lg:text-subhead"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
+
+                  <button type="submit" disabled={pending} className="btn btn-large btn-prominent mt-5 w-full">
+                    {pending && <SpinnerIcon className="h-4 w-4 animate-spin" />}
+                    {WORDS[mode].submit}
+                  </button>
+                </form>
+              )}
+
+              <p className="mt-5 text-center text-subhead text-muted">
+                {mode === "login" ? "First time here?" : mode === "signup" ? "Already have an account?" : "Know your password?"}{" "}
+                <button
+                  type="button"
+                  onClick={() => switchMode(mode === "login" ? "signup" : "login")}
+                  className="btn-plain font-semibold lg:text-subhead"
+                >
+                  {mode === "login" ? "Create an account" : "Log in"}
+                </button>
+              </p>
+            </>
           )}
-
-          <p className="mt-5 text-center text-subhead text-muted">
-            {mode === "login" ? "First time here?" : "Already have an account?"}{" "}
-            <button
-              type="button"
-              onClick={() => switchMode(mode === "login" ? "signup" : "login")}
-              className="btn-plain font-semibold lg:text-subhead"
-            >
-              {mode === "login" ? "Create an account" : "Log in"}
-            </button>
-          </p>
         </motion.div>
       </div>
     </main>

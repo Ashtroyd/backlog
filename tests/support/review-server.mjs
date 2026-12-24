@@ -192,12 +192,14 @@ const steamGames = [
   { appid: 367520, name: "Hollow Knight™", playtime_forever: 1200, playtime_2weeks: 60, rtime_last_played: daysAgo(3) },
 ];
 const writes = [];
+/** What the password screens asked for. Kept apart from `writes`, which other specs count. */
+const authCalls = [];
 function json(res, data, code = 200) {
   res.writeHead(code, {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "*",
-    "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,HEAD,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS",
     "Access-Control-Expose-Headers": "Content-Range",
     "Content-Range": "0-0/1",
   });
@@ -245,7 +247,7 @@ http
       failNext = true;
       return json(res, { ready: true });
     }
-    if (url.pathname === "/__review/state") return json(res, { items, itemNotes, writes, diaryEntries, episodeRatings, goals, steamLinks, steamPlaytime });
+    if (url.pathname === "/__review/state") return json(res, { items, itemNotes, writes, diaryEntries, episodeRatings, goals, steamLinks, steamPlaytime, authCalls });
     // Steam Web API stand-in (the app's server calls it with STEAM_API_BASE).
     if (url.pathname === "/steam-api/ISteamUser/ResolveVanityURL/v0001/") {
       return json(res, { response: url.searchParams.get("vanityurl") === "reviewer" ? { steamid: "76561197960287930", success: 1 } : { success: 42 } });
@@ -476,7 +478,9 @@ http
       writes.push({ method: "RPC", input });
       return json(res, item);
     }
+    // Any password signs in, except this one, which stands for a mistyped one.
     if (url.pathname.startsWith("/auth/v1/token")) {
+      if ((await body(req)).password === "wrong-password") return json(res, { error_code: "invalid_credentials", msg: "Invalid login credentials" }, 400);
       const encode = (v) =>
         Buffer.from(JSON.stringify(v)).toString("base64url");
       const token = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 })}.review`;
@@ -487,6 +491,24 @@ http
         token_type: "bearer",
         user,
       });
+    }
+    if (url.pathname === "/auth/v1/recover" && req.method === "POST") {
+      const { email } = await body(req);
+      authCalls.push({ call: "recover", email, redirectTo: url.searchParams.get("redirect_to") });
+      if (email === "limited@example.test") return json(res, { error_code: "over_email_send_rate_limit", msg: "RAW rate limit text" }, 429);
+      if (email === "refused@example.test") return json(res, { error_code: "unexpected_failure", msg: "RAW provider text" }, 500);
+      return json(res, {});
+    }
+    if (url.pathname === "/auth/v1/user" && req.method === "PUT") {
+      const { password } = await body(req);
+      if (password === "review-only") return json(res, { error_code: "same_password", msg: "RAW same text" }, 422);
+      if (password === "password") return json(res, { error_code: "weak_password", msg: "RAW weak text", weak_password: { reasons: ["pwned"] } }, 422);
+      authCalls.push({ call: "password", password });
+      return json(res, user);
+    }
+    if (url.pathname === "/auth/v1/logout") {
+      authCalls.push({ call: "logout", scope: url.searchParams.get("scope") });
+      return json(res, {});
     }
     if (url.pathname === "/auth/v1/user") return json(res, user);
     const table = tables[url.pathname.replace("/rest/v1/", "")];
