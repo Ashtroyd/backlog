@@ -88,13 +88,18 @@ export function AccountSheet({
       const ok = await confirm({
         title: "Import backup?",
         message:
-          "Titles in the file are updated to match it and keep their watch history, diary, ratings, top picks, comments and alerts. Anything the file has that's missing here is added, and a note from the file is added below yours, so no note is lost. Hidden titles stay hidden. Titles that aren't in the file are deleted, with their notes, history, diary, ratings, top picks and comments. If anything goes wrong, your library is put back.",
+          "Titles in the file are updated to match it and keep their watch history, diary, ratings, top picks, comments and alerts. Anything the file has that's missing here is added, and a note from the file is added below yours, so no note is lost. Hidden titles stay hidden. Titles that aren't in the file are deleted, with their notes, history, diary, ratings, top picks and comments. If anything goes wrong, nothing is changed.",
         confirmLabel: "Import",
         danger: true,
       });
       if (!ok) return;
       const result = await importBacklog(String(reader.result), session.user.id);
-      if ("error" in result) toast("error", result.error);
+      if ("error" in result) {
+        // Too much to read in a toast, and it needs a decision: stays until answered.
+        if (result.unsure && (await confirm({ title: "Check your library", message: result.error, confirmLabel: "Reload" }))) {
+          window.location.reload();
+        } else if (!result.unsure) toast("error", result.error, { duration: 8000 });
+      }
       else window.location.reload();
     };
     reader.readAsText(file);

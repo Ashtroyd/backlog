@@ -60,7 +60,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_…
 
 ### Database
 
-The schema lives in [`supabase/migrations/`](supabase/migrations/) (28 files,
+The schema lives in [`supabase/migrations/`](supabase/migrations/) (29 files,
 applied in filename order). On a fresh Supabase project, apply all of them with
 the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started):
 
@@ -186,8 +186,11 @@ empty account the file rebuilds all of it), and where both have a rating or a
 top-picks slot, yours wins. Notes never lose text: yours stays, and a
 different note from the file is added after it. A title that's hidden stays
 hidden, and a column an older file lacks keeps its current value. Titles that aren't in the file are deleted, with
-their notes, history, diary entries, ratings, top picks and comments. If
-anything fails part way, the restore is undone. Older backups (a plain list of
+their notes, history, diary entries, ratings, top picks and comments. The
+database makes all of these changes in one step
+(`20261224210000_restore_backup.sql`, which must be applied before the app that
+uses it), so a restore either finishes or changes nothing, even if the tab closes
+or the connection drops part way. Older backups (a plain list of
 items, or a file without diary, ratings or picks) still import and leave those
 untouched.
 

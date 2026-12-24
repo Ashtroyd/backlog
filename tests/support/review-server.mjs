@@ -432,6 +432,38 @@ http
       }
       return json(res, matched);
     }
+    // Stand-in for restore_backup: works on copies and keeps them only if every step passes.
+    if (url.pathname === "/rest/v1/rpc/restore_backup") {
+      const { p_plan: plan } = await body(req);
+      if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "XX000" }, 500); }
+      if (plan.user_id !== user.id) return json(res, { message: "You're signed in to a different account now.", code: "P0001" }, 400);
+      const own = (rows) => rows.map((row) => ({ ...row, user_id: user.id }));
+      const next = items.map((i) => ({ ...i }));
+      const mine = (id) => next.find((i) => i.id === id && i.user_id === user.id);
+      const children = [...plan.sessions, ...plan.diary_entries, ...plan.episode_ratings, ...plan.top_picks, ...plan.notes];
+      const added = new Set(plan.insert.map((i) => i.id));
+      const needed = [...plan.park, ...plan.update].map((p) => p.id)
+        .concat(plan.remove, children.map((c) => c.item_id).filter((id) => !added.has(id)));
+      if (!needed.every(mine)) return json(res, { message: "A title changed on another device while restoring.", code: "P0001" }, 400);
+      for (const { id, patch } of [...plan.park, ...plan.update]) {
+        const { id: _id, user_id: _user, created_at: _created, notes: _notes, ...columns } = patch;
+        Object.assign(mine(id), columns);
+      }
+      next.push(...own(plan.insert).map((i) => ({ ...base, ...i, notes: null })));
+      const stays = (row, key = "item_id") => !plan.remove.includes(row[key]);
+      const kept = next.filter((i) => stays(i, "id"));
+      const keys = kept.map((i) => `${i.user_id}|${i.media_type}|${i.external_id}`);
+      if (new Set(keys).size !== keys.length) return json(res, { message: "duplicate key value violates unique constraint", code: "23505" }, 409);
+      items = kept;
+      watchSessions = [...watchSessions, ...own(plan.sessions)].filter((r) => stays(r));
+      diaryEntries = [...diaryEntries, ...own(plan.diary_entries)].filter((r) => stays(r));
+      episodeRatings = [...episodeRatings, ...own(plan.episode_ratings)].filter((r) => stays(r));
+      tables.top_picks = [...(tables.top_picks ?? []).filter((p) => !plan.clear_top_picks.includes(p.id)), ...own(plan.top_picks)].filter((r) => stays(r));
+      const noted = new Set(plan.notes.map((n) => n.item_id));
+      itemNotes = [...itemNotes.filter((n) => !noted.has(n.item_id)), ...own(plan.notes)].filter((r) => stays(r));
+      writes.push({ method: "RPC", table: "restore_backup", input: plan });
+      return json(res, { updated: plan.update.length, added: plan.insert.length, sessions: plan.sessions.length, removed: plan.remove.length });
+    }
     if (url.pathname === "/rest/v1/rpc/log_diary_entry") {
       const input = await body(req);
       if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
