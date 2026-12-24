@@ -18,32 +18,42 @@ import { ImportModal } from "./ImportModal";
 import { importExclusion } from "@/lib/import-cleanup";
 import { toast } from "@/lib/toast-bus";
 import { ItemCard } from "./ItemCard";
+import { Tick } from "./Tick";
+import { PullDown, SearchField, WordFilter } from "./ui/Controls";
+import { EmptyState, Notice } from "./ui/Feedback";
+import { PageHeader, useIsDesktop } from "./ui/PageHeader";
 import { SegmentedNav } from "./SegmentedNav";
+import { TITLE_DROPS } from "./page-title";
+import { POSTER_GRID } from "./friends/parts";
 import { CoverImage } from "./CoverImage";
 import { StarRating } from "./StarRating";
+import { lastPlayedByItem, sortByRecentPlay } from "@/lib/steam-sync";
+import { useSteamPlayed } from "@/lib/use-steam-played";
 import { rememberSection } from "@/lib/last-section";
 import { onAddTitle } from "@/lib/shortcut-bus";
 import {
   CheckIcon,
   ChevronRightIcon,
-  EllipsisCircleIcon,
+  EllipsisIcon,
   PinIcon,
   PlusIcon,
   PlayIcon,
-  SearchIcon,
+  ShuffleIcon,
   TrashIcon,
   UploadIcon,
 } from "./icons";
 import { SwipeRow, type SwipeAction } from "./SwipeRow";
 import { todayISODate } from "@/lib/format";
 import { PopoverMenu, useMenu } from "./PopoverMenu";
-import { removeWithUndo } from "@/lib/undo";
+import { removeWithUndo, saveWithUndo } from "@/lib/undo";
+import { surprisePick, undoPatchFor } from "@/lib/quick-edit";
+import { nextWatchEpisodes } from "@/lib/watch-history";
 
-/** Sections with a supported bulk-import source (Steam, MyAnimeList, Letterboxd). */
+/** Sections with a bulk-import source (Steam, MyAnimeList, AniList, Letterboxd, CSV). */
 const IMPORTABLE_MEDIA_TYPES = new Set(["game", "anime", "movie", "series"]);
 
 type Filter = "all" | ItemStatus;
-type Sort = "added" | "rating" | "title" | "release";
+type Sort = "played" | "added" | "rating" | "title" | "release";
 
 const SCOPES: { value: string; label: string; gameOnly?: boolean }[] = [
   { value: "all", label: "All Titles" },
@@ -54,15 +64,19 @@ const SCOPES: { value: string; label: string; gameOnly?: boolean }[] = [
 ];
 
 const SORTS: { value: Sort; label: string }[] = [
+  // Games with Steam linked only (and the default there).
+  { value: "played", label: "Recently played or added" },
   { value: "added", label: "Recently added" },
   { value: "rating", label: "Highest rated" },
   { value: "title", label: "Title A–Z" },
   { value: "release", label: "Release year" },
 ];
 
-function sortItems(list: BacklogItem[], sort: Sort): BacklogItem[] {
+function sortItems(list: BacklogItem[], sort: Sort, played: Map<string, string>): BacklogItem[] {
   const out = [...list];
   switch (sort) {
+    case "played":
+      return sortByRecentPlay(out, played);
     case "rating":
       out.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
       break;
@@ -77,6 +91,9 @@ function sortItems(list: BacklogItem[], sort: Sort): BacklogItem[] {
   }
   return out;
 }
+
+/** Posters, and the grey shapes that stand in for them. */
+const GRID = `mt-3 ${POSTER_GRID} lg:mt-4 xl:[--cols:6]`;
 
 export default function Library({
   section: slug,
@@ -116,9 +133,13 @@ export default function Library({
     : "all";
   const query = params.get("q") ?? "";
   const rawSort = params.get("sort");
-  const sort: Sort = SORTS.some((s) => s.value === rawSort)
+  const steamPlayed = useSteamPlayed(section.mediaType === "game");
+  const played = useMemo(() => lastPlayedByItem(steamPlayed, items), [steamPlayed, items]);
+  const defaultSort: Sort = steamPlayed.length ? "played" : "added";
+  const sorts = SORTS.filter((s) => s.value !== "played" || steamPlayed.length > 0);
+  const sort: Sort = sorts.some((s) => s.value === rawSort)
     ? (rawSort as Sort)
-    : "added";
+    : defaultSort;
   const view = params.get("view") === "list" ? "list" : "grid";
   const scope = params.get("scope") ?? "all";
   const [selecting, setSelecting] = useState(false);
@@ -139,7 +160,7 @@ export default function Library({
   }
   const setFilter = (value: Filter) => setParam("status", value, "all");
   const setQuery = (value: string) => setParam("q", value);
-  const setSort = (value: Sort) => setParam("sort", value, "added");
+  const setSort = (value: Sort) => setParam("sort", value, defaultSort);
 
   function toggleItem(id: string) {
     setChecked((prev) => {
@@ -174,6 +195,7 @@ export default function Library({
     );
   }
   const viewMenu = useMenu();
+  const desktop = useIsDesktop();
   /** Remove now, with an Undo toast — no confirmation dialog. */
   function removeTitle(item: BacklogItem) {
     const setPending = (on: boolean) =>
@@ -194,15 +216,19 @@ export default function Library({
       },
     });
   }
-  /** One-swipe save from the list view; failures surface as a toast. */
-  async function quickSave(item: BacklogItem, patch: UpdatePatch, success?: string) {
-    try {
-      const result = await update(item.id, patch);
-      if (result.error) toast("error", "Couldn't save that change. Try again.");
-      else if (success) toast("success", success);
-    } catch {
-      toast("error", "Couldn't save that change. Try again.");
-    }
+  /** One-swipe save from the list view, with Undo; failures surface as a toast. */
+  async function quickSave(
+    item: BacklogItem,
+    patch: UpdatePatch,
+    message: string,
+    undo: UpdatePatch = undoPatchFor(item, patch),
+  ) {
+    await saveWithUndo({
+      message,
+      save: (p: UpdatePatch) => update(item.id, p),
+      patch,
+      undo,
+    });
   }
 
   /** The swipe-right action for a list row: whatever comes next for it. */
@@ -217,19 +243,30 @@ export default function Library({
           label: "+1 Ep",
           icon: <PlusIcon className="h-5 w-5" />,
           tone: "accent",
-          onAction: () =>
+          onAction: () => {
+            const requestId = crypto.randomUUID();
             void quickSave(
               item,
-              { progress: watched + 1 },
-              `${item.title}: episode ${watched + 1}`,
-            ),
+              {
+                watch: {
+                  requestId,
+                  watchedOn: todayISODate(),
+                  rewatch: false,
+                  episodes: nextWatchEpisodes(watched, 1, null, total ?? null),
+                },
+              },
+              `${item.title} · episode ${watched + 1}`,
+              { undoWatch: requestId },
+            );
+          },
         };
       }
       return {
         label: "Done",
         icon: <CheckIcon className="h-5 w-5" />,
         tone: "accent",
-        onAction: () => void quickSave(item, { status: "completed" }),
+        onAction: () =>
+          void quickSave(item, { status: "completed" }, `${item.title} · Completed`),
       };
     }
     if (item.status === "completed") return null;
@@ -238,10 +275,14 @@ export default function Library({
       icon: <PlayIcon className="h-5 w-5" />,
       tone: "accent",
       onAction: () =>
-        void quickSave(item, {
-          status: "in_progress",
-          ...(item.started_at ? {} : { started_at: todayISODate() }),
-        }),
+        void quickSave(
+          item,
+          {
+            status: "in_progress",
+            ...(item.started_at ? {} : { started_at: todayISODate() }),
+          },
+          `${item.title} · ${statusLabel("in_progress", section)}`,
+        ),
     };
   }
 
@@ -308,6 +349,7 @@ export default function Library({
                   : true,
       ),
     sort,
+    played,
   );
   const selected = items.find((i) => i.id === selectedId) ?? null;
   const filters: Filter[] = ["all", ...STATUS_ORDER];
@@ -322,66 +364,137 @@ export default function Library({
     [items],
   );
 
-  return (
+  const typeSwitch = (
+    <SegmentedNav
+      id="library"
+      label="Library type"
+      segments={SECTION_SLUGS.map((s) => ({
+        href: `/${s}`,
+        label: SECTIONS[s].label,
+        active: s === slug,
+      }))}
+    />
+  );
+  const searchLabel = `Search your ${section.label.toLowerCase()}`;
+  // Kept while loading too, so nothing jumps when the titles arrive.
+  const searchField = (!ready || items.length > 0) && (
+    <SearchField
+      type="search"
+      value={query}
+      disabled={bulkBusy}
+      onValueChange={setQuery}
+      placeholder={searchLabel}
+      aria-label={searchLabel}
+      className="[&>input::-webkit-search-cancel-button]:hidden"
+    />
+  );
+  const viewButton = (
+    <button
+      type="button"
+      aria-label="View options"
+      title="View options"
+      aria-haspopup="menu"
+      aria-expanded={viewMenu.open}
+      disabled={bulkBusy}
+      onClick={(e) => viewMenu.openFrom(e.currentTarget, "right")}
+      className="btn-round"
+    >
+      <EllipsisIcon aria-hidden />
+    </button>
+  );
+  const allVisibleChecked = visible.length > 0 && visible.every((i) => checked.has(i.id));
+  const selectVisible = (
+    <button
+      type="button"
+      onClick={() => setChecked(allVisibleChecked ? new Set() : new Set(visible.map((i) => i.id)))}
+      className="btn-plain"
+    >
+      {allVisibleChecked ? "Deselect all" : "Select visible"}
+    </button>
+  );
+  const selectedCount = (
+    <span aria-live="polite" className="type-footnote whitespace-nowrap tabular-nums">
+      {checked.size} selected
+    </span>
+  );
+  const applyStatus = (
     <>
-      <div className="pt-10 sm:pt-12">
-        <h1 className="font-display text-4xl font-bold tracking-tight text-ink">
-          Library
-        </h1>
-        <div className="mt-4">
-          <SegmentedNav
-            id="library"
-            label="Library type"
-            segments={SECTION_SLUGS.map((s) => ({
-              href: `/${s}`,
-              label: SECTIONS[s].label,
-              active: s === slug,
-            }))}
-          />
-        </div>
-      </div>
-      <header className="mt-5 flex items-center gap-2">
-        <h2 className="sr-only">{section.label}</h2>
-        <p className="min-w-0 flex-1 truncate text-sm text-muted">
-          {!ready
-            ? " "
-            : items.length === 0
-              ? "Nothing here yet"
-              : `${items.length} title${items.length === 1 ? "" : "s"} · ${counts.completed} completed`}
-        </p>
-        <button
-          type="button"
-          aria-label="View options"
-          aria-haspopup="menu"
-          disabled={bulkBusy}
-          onClick={(e) => viewMenu.openFrom(e.currentTarget, "right")}
-          className={`flex h-11 w-11 items-center justify-center rounded-full text-accent transition-colors hover:bg-ivory ${viewMenu.open ? "bg-ivory" : ""}`}
-        >
-          <EllipsisCircleIcon className="h-6 w-6" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setAddOpen(true)}
-          className="flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
-        >
-          <PlusIcon className="h-4 w-4" />
-          Add {section.singular}
-        </button>
-      </header>
+      <PullDown
+        aria-label="Status for selected titles"
+        value={bulkStatus}
+        onChange={(e) => setBulkStatus(e.target.value as ItemStatus)}
+      >
+        {STATUS_ORDER.map((status) => (
+          <option key={status} value={status}>
+            {statusLabel(status, section)}
+          </option>
+        ))}
+      </PullDown>
+      <button
+        type="button"
+        onClick={applyBulkStatus}
+        disabled={!checked.size || bulkBusy}
+        className="btn btn-prominent"
+      >
+        {bulkBusy ? "Updating…" : "Apply status"}
+      </button>
+    </>
+  );
+  const totals =
+    items.length > 0 &&
+    `${items.length} title${items.length === 1 ? "" : "s"} · ${counts.completed} completed`;
 
-      {items.length > 0 && (
-        <div className="mt-3 flex items-center gap-2 rounded-[10px] bg-ivory px-3 py-2 focus-within:ring-2 focus-within:ring-accent/25 sm:max-w-sm">
-          <SearchIcon className="h-4 w-4 shrink-0 text-muted" />
-          <input
-            type="search"
-            value={query}
-            disabled={bulkBusy}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search your ${section.label.toLowerCase()}`}
-            aria-label={`Search your ${section.label.toLowerCase()}`}
-            className="w-full bg-transparent text-subhead text-ink outline-none placeholder:text-muted"
-          />
-        </div>
+  return (
+    <div className={`${TITLE_DROPS} ${selecting ? "max-lg:pb-12" : ""}`}>
+      <PageHeader
+        title="Library"
+        toolbar={<div className="min-w-0 max-w-75 flex-[1_1_13rem]">{typeSwitch}</div>}
+        actions={
+          !desktop ? (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              aria-label={`Add ${section.singular}`}
+              title={`Add ${section.singular}`}
+              className="btn-round text-accent-icon"
+            >
+              <PlusIcon aria-hidden />
+            </button>
+          ) : selecting ? (
+            <>
+              <fieldset disabled={bulkBusy} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                {selectVisible}
+                <span className="max-xl:hidden">{selectedCount}</span>
+                {applyStatus}
+              </fieldset>
+              {viewButton}
+            </>
+          ) : (
+            <>
+              {searchField && <div className="w-44 min-w-0 xl:w-55">{searchField}</div>}
+              {viewButton}
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                // An empty library has its own filled button further down.
+                className={`btn ${ready && items.length === 0 ? "" : "btn-prominent"}`}
+              >
+                <PlusIcon aria-hidden className="h-4 w-4" />
+                Add {section.singular}
+              </button>
+            </>
+          )
+        }
+      />
+      <h2 className="sr-only">{section.label}</h2>
+      {!desktop && (
+        <>
+          <div className="mt-3">{typeSwitch}</div>
+          <div className="mt-3 flex items-center justify-end gap-2">
+            {searchField}
+            {viewButton}
+          </div>
+        </>
       )}
 
       <PopoverMenu
@@ -389,7 +502,18 @@ export default function Library({
         onClose={viewMenu.close}
         label="View options"
         sections={[
-          SORTS.map((o) => ({
+          [
+            {
+              label: "Surprise Me",
+              icon: <ShuffleIcon className="h-[18px] w-[18px]" />,
+              disabled: visible.length === 0,
+              onSelect: () => {
+                const pick = surprisePick(visible);
+                if (pick) setSelectedId(pick.id);
+              },
+            },
+          ],
+          sorts.map((o) => ({
             label: o.label,
             checked: sort === o.value,
             onSelect: () => setSort(o.value),
@@ -429,176 +553,125 @@ export default function Library({
       />
 
       {pinned.length > 0 && (
-        <div className="mt-7">
-          <h2 className="mb-3 flex items-center gap-1.5 text-footnote font-semibold text-ink">
-            <PinIcon className="h-3.5 w-3.5 text-accent" />
+        <div className="mt-5">
+          <h2 className="type-body mb-2 flex items-center gap-1.5 font-semibold text-ink">
+            <PinIcon aria-hidden className="h-3.5 w-3.5 text-muted" />
             Up Next
           </h2>
-          <div className="shelf-scrollbar flex snap-x snap-proximity gap-3 overflow-x-auto pb-2">
+          <div className="shelf [--shelf-w:13.75rem] lg:gap-3">
             {pinned.map((item, i) => (
-              <div key={item.id} className="w-[6.5rem] shrink-0 snap-start sm:w-32">
-                <ItemCard
-                  item={item}
-                  section={section}
-                  index={i}
-                  onClick={() => setSelectedId(item.id)}
-                  onUpdate={update}
-                  onRemove={removeTitle}
-                  sharedCover={false}
-                />
-              </div>
+              <ItemCard
+                key={item.id}
+                layout="row"
+                item={item}
+                section={section}
+                index={i}
+                onClick={() => setSelectedId(item.id)}
+                onUpdate={update}
+                onRemove={removeTitle}
+                sharedCover={false}
+              />
             ))}
           </div>
         </div>
       )}
 
       {loadError && (
-        <div className="mt-6 rounded-xl bg-accent-soft px-4 py-3 text-sm leading-relaxed text-accent-hover">
+        <Notice kind="error" className="mt-5">
           {loadError}
+        </Notice>
+      )}
+
+      {(!ready || items.length > 0) && (
+        <div className="mt-3 flex min-h-11 items-center gap-x-4 gap-y-2 lg:mt-4 lg:min-h-8 lg:flex-wrap">
+          {ready && (
+            <fieldset disabled={bulkBusy} className="min-w-0 flex-1 lg:basis-90">
+              <WordFilter
+                label="Status"
+                options={filters.map((f) => ({
+                  value: f,
+                  label: f === "all" ? "All" : statusLabel(f, section),
+                  count: counts[f],
+                }))}
+                value={filter}
+                onChange={setFilter}
+              />
+            </fieldset>
+          )}
+          {/* Choosing titles takes the toolbar, so search moves down here. */}
+          {desktop && selecting && (
+            <>
+              <span className="xl:hidden">{selectedCount}</span>
+              <div className="w-40 shrink-0 xl:w-55">{searchField}</div>
+            </>
+          )}
+          {desktop && ready && !selecting && (
+            <p className="shrink-0 text-footnote tabular-nums text-muted">{totals}</p>
+          )}
         </div>
       )}
 
-      {items.length > 0 && (
-        <div
-          className="-mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
-        >
-          {filters.map((f) => {
-            const active = filter === f;
-            return (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                aria-pressed={active}
-                disabled={bulkBusy}
-                className={`relative min-h-9 shrink-0 rounded-full px-3.5 text-footnote font-medium transition-colors ${
-                  active ? "text-paper" : "bg-ivory text-ink hover:bg-line"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId={`filter-pill-${slug}`}
-                    className="absolute inset-0 rounded-full bg-ink"
-                    transition={{ type: "spring", duration: 0.45, bounce: 0.15 }}
-                  />
-                )}
-                <span className="relative">
-                  {f === "all" ? "All" : statusLabel(f, section)}{" "}
-                  <span className={active ? "text-paper/70" : "text-muted"}>
-                    {counts[f]}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {selecting && (
-        <fieldset
-          disabled={bulkBusy}
-          className="sticky top-16 z-20 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3 shadow-sm"
-        >
-          <button
-            type="button"
-            onClick={() =>
-              setChecked(
-                visible.every((i) => checked.has(i.id))
-                  ? new Set()
-                  : new Set(visible.map((i) => i.id)),
-              )
-            }
-            className="text-sm text-accent hover:text-accent-hover"
+      {selecting && !desktop && (
+        <>
+          {/* Takes the tab bar's place until you're done. */}
+          <style>{`nav.fixed[aria-label="Main"]{display:none}`}</style>
+          <fieldset
+            disabled={bulkBusy}
+            className="glass fixed inset-x-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[27.5rem] rounded-[1.75rem] p-2 pl-4"
           >
-            {visible.length > 0 && visible.every((i) => checked.has(i.id))
-              ? "Deselect all"
-              : "Select visible"}
-          </button>
-          <span aria-live="polite" className="text-sm text-muted">
-            {checked.size} selected
-          </span>
-          <select
-            aria-label="Status for selected titles"
-            value={bulkStatus}
-            onChange={(e) => setBulkStatus(e.target.value as ItemStatus)}
-            className="rounded-lg border border-transparent bg-ivory px-3 py-2 text-sm text-ink"
-          >
-            {STATUS_ORDER.map((status) => (
-              <option key={status} value={status}>
-                {statusLabel(status, section)}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={applyBulkStatus}
-            disabled={!checked.size || bulkBusy}
-            className="rounded-full bg-accent px-4 py-2 text-sm text-white disabled:opacity-50"
-          >
-            {bulkBusy ? "Updating…" : "Apply status"}
-          </button>
-        </fieldset>
+            <div className="flex min-h-8 items-center justify-between gap-3 pr-2">
+              {selectVisible}
+              {selectedCount}
+            </div>
+            <div className="flex items-center justify-between gap-3 text-[1.0625rem]">{applyStatus}</div>
+          </fieldset>
+        </>
       )}
 
       {!ready ? (
-        <div className="grid grid-cols-3 gap-x-3 gap-y-5 pt-6 sm:grid-cols-4 sm:gap-x-5 sm:gap-y-7 md:grid-cols-5 xl:grid-cols-6">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="animate-pulse"
-              style={{ animationDelay: `${i * 80}ms` }}
-            >
-              <div className="aspect-[2/3] rounded-xl bg-ivory" />
-              <div className="mt-2.5 h-3.5 w-3/4 rounded bg-ivory" />
-              <div className="mt-1.5 h-3 w-1/2 rounded bg-ivory" />
+        <div className={GRID}>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="motion-safe:animate-pulse">
+              <div className="aspect-[2/3] rounded-poster bg-fill" />
+              <div className="mt-2.5 h-3.5 w-3/4 rounded bg-fill" />
+              <div className="mt-1.5 h-2.5 w-1/2 rounded bg-fill" />
             </div>
           ))}
         </div>
       ) : visible.length === 0 ? (
-        <motion.div
-          key="empty"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col items-center py-24 text-center"
-        >
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-ivory font-display text-2xl text-accent">
-            ✦
-          </div>
-          <h2 className="mt-5 font-display text-xl font-bold text-ink">
-            {items.length === 0 ? section.emptyTitle : "Nothing here"}
-          </h2>
-          <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
-            {items.length === 0
-              ? section.emptyBody
-              : q
-                ? `Nothing matches “${query.trim()}”.`
-                : "No titles with this status yet."}
-          </p>
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                window.history.replaceState(null, "", pathname);
-                setChecked(new Set());
-              }}
-              className="mt-4 rounded-full border border-line px-4 py-2 text-sm text-ink hover:bg-ivory"
-            >
-              Clear filters
-            </button>
-          )}
-          {items.length === 0 && (
-            <button
-              type="button"
-              onClick={() => setAddOpen(true)}
-              className="mt-6 flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-            >
-              <PlusIcon className="h-4 w-4" />
-              Add your first {section.singular}
-            </button>
-          )}
-        </motion.div>
+        items.length === 0 ? (
+          <EmptyState
+            title={section.emptyTitle}
+            action={
+              <button type="button" onClick={() => setAddOpen(true)} className="btn btn-prominent">
+                <PlusIcon aria-hidden className="h-4 w-4" />
+                Add your first {section.singular}
+              </button>
+            }
+          >
+            {section.emptyBody}
+          </EmptyState>
+        ) : (
+          <EmptyState
+            title="Nothing here"
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  window.history.replaceState(null, "", pathname);
+                  setChecked(new Set());
+                }}
+                className="btn"
+              >
+                Clear filters
+              </button>
+            }
+          >
+            {q ? `Nothing matches “${query.trim()}”.` : "No titles with this status yet."}
+          </EmptyState>
+        )
       ) : view === "list" ? (
-        <ul className="mt-6 divide-y divide-line overflow-hidden rounded-xl">
+        <ul className="list-group mt-3 lg:mt-4">
           {visible.map((item) => {
             const detail = [
               item.live_service && item.status === "in_progress"
@@ -614,7 +687,12 @@ export default function Library({
               .filter(Boolean)
               .join(" · ");
             return (
-              <li key={item.id}>
+              <li
+                key={item.id}
+                className={`relative before:pointer-events-none before:absolute before:right-0 before:top-0 before:z-10 before:h-px before:origin-top before:scale-y-50 before:bg-separator first:before:hidden ${
+                  selecting ? "before:left-[6.625rem]" : "before:left-[4.25rem]"
+                }`}
+              >
                 <SwipeRow
                   disabled={selecting}
                   leading={nextStep(item)}
@@ -625,39 +703,38 @@ export default function Library({
                     onAction: () => removeTitle(item),
                   }}
                 >
-                  <div className="flex items-center gap-3 bg-ivory/60 pl-3 pr-2">
+                  <div className="flex items-stretch">
                     {selecting && (
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${item.title}`}
-                        checked={checked.has(item.id)}
-                        disabled={bulkBusy}
-                        onChange={() => toggleItem(item.id)}
-                        className="h-5 w-5 shrink-0 accent-accent"
-                      />
+                      <label className="-mr-4 flex cursor-pointer items-center px-4 has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-accent">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${item.title}`}
+                          checked={checked.has(item.id)}
+                          disabled={bulkBusy}
+                          onChange={() => toggleItem(item.id)}
+                          className="sr-only"
+                        />
+                        <Tick on={checked.has(item.id)} />
+                      </label>
                     )}
                     <button
                       type="button"
                       onClick={() =>
                         selecting ? toggleItem(item.id) : setSelectedId(item.id)
                       }
-                      className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 py-2 text-left"
+                      className="list-row list-row-poster min-w-0 flex-1"
                     >
-                      <span className="relative h-[3.75rem] w-10 shrink-0 overflow-hidden rounded-md bg-ivory shadow-[0_1px_3px_rgba(0,0,0,0.12)]">
+                      <span className="relative h-15 w-10 shrink-0 overflow-hidden rounded-thumb shadow-poster">
                         <CoverImage src={item.cover_url} title={item.title} sizes="40px" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-subhead font-medium text-ink">
-                          {item.title}
-                        </span>
-                        <span className="block truncate text-footnote tabular-nums text-muted">
-                          {detail}
-                        </span>
+                        <span className="block truncate font-semibold">{item.title}</span>
+                        <span className="block truncate text-footnote tabular-nums text-muted">{detail}</span>
                       </span>
-                      {item.rating != null && (
-                        <StarRating value={item.rating} size={12} />
+                      {item.rating != null && <StarRating value={item.rating} size={11} />}
+                      {!selecting && (
+                        <ChevronRightIcon aria-hidden className="-mr-1 h-4 w-4 shrink-0 text-muted/75" />
                       )}
-                      <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" />
                     </button>
                   </div>
                 </SwipeRow>
@@ -666,27 +743,10 @@ export default function Library({
           })}
         </ul>
       ) : (
-        <motion.div
-          key="grid"
-          layout
-          className="grid grid-cols-3 gap-x-3 gap-y-5 pt-6 sm:grid-cols-4 sm:gap-x-5 sm:gap-y-7 md:grid-cols-5 xl:grid-cols-6"
-        >
+        <motion.div key="grid" layout className={GRID}>
           <AnimatePresence mode="popLayout" initial={false}>
             {visible.map((item, i) => (
-              <div key={item.id} className="min-w-0">
-                {selecting && (
-                  <label className="mb-2 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted">
-                    <input
-                      type="checkbox"
-                      checked={checked.has(item.id)}
-                      disabled={bulkBusy}
-                      onChange={() => toggleItem(item.id)}
-                      aria-label={`Select ${item.title}`}
-                      className="h-5 w-5 accent-accent"
-                    />{" "}
-                    Select
-                  </label>
-                )}
+              <div key={item.id} className="relative min-w-0">
                 <ItemCard
                   item={item}
                   section={section}
@@ -697,10 +757,26 @@ export default function Library({
                   onUpdate={selecting ? undefined : update}
                   onRemove={removeTitle}
                 />
+                {selecting && (
+                  <label className="absolute inset-0 z-20 cursor-pointer rounded-poster p-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+                    <input
+                      type="checkbox"
+                      checked={checked.has(item.id)}
+                      disabled={bulkBusy}
+                      onChange={() => toggleItem(item.id)}
+                      aria-label={`Select ${item.title}`}
+                      className="sr-only"
+                    />
+                    <Tick on={checked.has(item.id)} onArt />
+                  </label>
+                )}
               </div>
             ))}
           </AnimatePresence>
         </motion.div>
+      )}
+      {!desktop && ready && visible.length > 0 && (
+        <p className="mt-6 text-center text-footnote tabular-nums text-muted">{totals}</p>
       )}
 
       <AddModal
@@ -728,6 +804,6 @@ export default function Library({
         onRemove={removeById}
         onRefresh={applyDetails}
       />
-    </>
+    </div>
   );
 }

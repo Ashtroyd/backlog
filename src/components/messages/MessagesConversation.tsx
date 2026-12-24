@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/backlog-store";
 import { fetchFriendByUsername, type FriendView } from "@/lib/social";
-import { SpinnerIcon } from "@/components/icons";
-import { MessageThread } from "./MessageThread";
+import { EmptyState } from "@/components/ui/Feedback";
+import { ChatBar } from "./ChatBar";
+import { ChatShapes, MessageThread } from "./MessageThread";
 
 export default function MessagesConversation({ username }: { username: string }) {
   const { session } = useAuth();
@@ -21,38 +22,37 @@ export default function MessagesConversation({ username }: { username: string })
 
   if (view === null) {
     return (
-      <div className="flex justify-center pt-24">
-        <SpinnerIcon className="h-6 w-6 animate-spin text-muted" />
+      <div>
+        <ChatBar />
+        <div className="max-w-[45rem] pt-3">
+          <ChatShapes />
+        </div>
       </div>
     );
   }
 
   if (view === "missing" || view.relation === "self") {
     return (
-      <div className="pt-24 text-center">
-        <h1 className="font-display text-2xl font-bold text-ink">
-          {view === "missing" ? "No such handle" : "That's you"}
-        </h1>
-        <Link
-          href="/messages"
-          className="mt-6 inline-block rounded-full bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
-        >
-          Back to messages
-        </Link>
-      </div>
+      <EmptyState
+        as="h1"
+        title={view === "missing" ? "No such handle" : "That's you"}
+        action={
+          <Link href="/messages" className="btn">
+            Back to messages
+          </Link>
+        }
+      />
     );
   }
 
   if (view.relation !== "friends") {
     return (
-      <div className="pt-16">
-        <Link href="/messages" className="text-sm text-muted hover:text-ink">
-          ← Messages
-        </Link>
-        <div className="mt-6 rounded-2xl border border-line bg-surface p-8 text-center text-sm leading-relaxed text-muted">
+      <div>
+        <ChatBar />
+        <p className="type-secondary mx-auto max-w-sm text-pretty px-4 py-16 text-center">
           You can only message friends. Become friends with{" "}
           {view.profile.display_name} first.
-        </div>
+        </p>
       </div>
     );
   }

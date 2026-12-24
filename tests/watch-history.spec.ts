@@ -39,7 +39,8 @@ test('log a season crossing, retain failed drafts, rewatch, undo, and persist af
   await expect(page.getByText('Up next · S1 E4', { exact: true })).toBeVisible();
   await expect(page.getByText('Existing progress has no recorded watch dates.', { exact: false })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => page.getByRole('dialog', { name: 'Watched tonight', exact: true }).evaluate((element) => element.getBoundingClientRect().top)).toBeLessThan(70);
+  await expect.poll(() => page.getByRole('dialog', { name: 'Watched tonight', exact: true }).evaluate((element) => element.getBoundingClientRect().top)).toBe(44);
+  await expect(page.getByRole('dialog', { name: 'Watched tonight', exact: true })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Log 1 episode', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Log 1 episode', exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('button', { name: 'Log 1 episode', exact: true })).toBeInViewport();
@@ -47,7 +48,7 @@ test('log a season crossing, retain failed drafts, rewatch, undo, and persist af
   await page.screenshot({ path: '/private/tmp/backlog-watch-tonight-mobile.png' });
   await page.getByRole('button', { name: 'Close watched tonight' }).click();
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole('button', { name: 'Add one episode watched for Review Series', exact: true }).click();
+  await page.getByRole('button', { name: '+1 episode watched for Review Series', exact: true }).click();
   await page.getByRole('button', { name: 'Open Review Series', exact: true }).click();
   await expect(page.getByText('Up next · S2 E1', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Log 1 episode', exact: true }).click();

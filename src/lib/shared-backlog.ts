@@ -7,7 +7,7 @@ import type { ItemMeta, MediaType, Profile } from "./types";
 
 /**
  * Shared backlog: titles two friends plan to play/watch together. Each row
- * pairs one title with exactly one friend (see supabase/migrations/0012_shared_backlog.sql);
+ * pairs one title with exactly one friend (see supabase/migrations/0013_shared_backlog.sql);
  * sharing with several friends just adds several rows. RLS lets either
  * participant read, update (status) or delete the row.
  */

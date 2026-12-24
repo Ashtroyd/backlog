@@ -1,35 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion } from "motion/react";
 import { addItemToLibrary } from "@/lib/backlog-store";
 import { SECTIONS, SECTION_SLUGS, type SectionSlug } from "@/lib/sections";
 import type { SearchResult } from "@/lib/types";
-import { CoverImage } from "./CoverImage";
+import { ShelfCard } from "./ShelfCard";
 import { TrendingDetailModal } from "./TrendingDetailModal";
-import { CheckIcon, FilmIcon, GamepadIcon, SparklesIcon, TrendingUpIcon, TvIcon } from "./icons";
+import { Segmented } from "./ui/Controls";
+import { Notice } from "./ui/Feedback";
 
-const TOGGLE_ICON: Record<SectionSlug, (props: { className?: string }) => React.ReactNode> = {
-  games: (p) => <GamepadIcon {...p} />,
-  movies: (p) => <FilmIcon {...p} />,
-  series: (p) => <TvIcon {...p} />,
-  anime: (p) => <SparklesIcon {...p} />,
-};
+const TYPES = SECTION_SLUGS.map((slug) => ({ value: slug, label: SECTIONS[slug].label }));
 
 /** What's popular right now, per media type — a lightweight discovery shelf, not tied to the user's own library. */
-export function TrendingSection({
-  userId,
-  dragHandle,
-}: {
-  userId: string | null;
-  dragHandle?: React.ReactNode;
-}) {
+export function TrendingSection({ userId }: { userId: string | null }) {
   const [slug, setSlug] = useState<SectionSlug>("games");
   const [load, setLoad] = useState<{
     slug: SectionSlug;
     results: SearchResult[];
     notice: string | null;
   } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<SearchResult | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
 
@@ -56,7 +46,7 @@ export function TrendingSection({
     return () => {
       alive = false;
     };
-  }, [slug]);
+  }, [slug, attempt]);
 
   const loading = load?.slug !== slug;
   const results = loading ? null : load?.results ?? null;
@@ -82,93 +72,67 @@ export function TrendingSection({
   }
 
   return (
-    <section className="mt-9">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex min-h-11 items-center gap-1.5 font-display text-xl font-bold tracking-tight text-ink">
-          {dragHandle}
-          <TrendingUpIcon className="h-4.5 w-4.5 text-accent" />
-          Trending Now
-        </h2>
-        <div className="flex flex-wrap gap-1.5">
-          {SECTION_SLUGS.map((s) => {
-            const active = s === slug;
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setSlug(s)}
-                className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
-                  active ? "text-paper" : "text-muted hover:bg-ivory hover:text-ink"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="trending-pill"
-                    className="absolute inset-0 rounded-full bg-ink"
-                    transition={{ type: "spring", duration: 0.45, bounce: 0.15 }}
-                  />
-                )}
-                <span className="relative flex items-center gap-1.5">
-                  {TOGGLE_ICON[s]({ className: "h-3.5 w-3.5" })}
-                  {SECTIONS[s].label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+    <section className="mt-7 lg:mt-9">
+      <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <h2 className="type-heading text-ink">Trending Now</h2>
+        <Segmented
+          role="pressed"
+          label="Trending type"
+          options={TYPES}
+          value={slug}
+          onChange={setSlug}
+          className="lg:w-75"
+        />
       </div>
 
       {notice && (
-        <p className="rounded-xl bg-accent-soft px-4 py-3 text-sm leading-relaxed text-accent-hover">
+        <Notice
+          kind="error"
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setLoad(null);
+                setAttempt((n) => n + 1);
+              }}
+              className="btn"
+            >
+              Try again
+            </button>
+          }
+        >
           {notice}
-        </p>
+        </Notice>
       )}
 
       {!notice && results == null && (
-        <div className="shelf-scrollbar flex snap-x snap-proximity gap-4 overflow-x-auto pb-2">
+        <div aria-hidden className="shelf motion-safe:animate-pulse">
           {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="w-28 shrink-0 snap-start animate-pulse sm:w-32" style={{ animationDelay: `${i * 80}ms` }}>
-              <div className="aspect-[2/3] rounded-xl bg-ivory" />
-              <div className="mt-2.5 h-3.5 w-4/5 rounded bg-ivory" />
+            <div key={i}>
+              <div className="aspect-[2/3] rounded-poster bg-fill" />
+              <div className="mt-2.5 h-3.5 w-4/5 rounded bg-fill" />
+              <div className="mt-2 h-3 w-1/3 rounded bg-fill" />
             </div>
           ))}
         </div>
       )}
 
       {!notice && results && results.length === 0 && (
-        <p className="text-sm text-muted">Nothing trending right now — check back later.</p>
+        <p className="type-secondary">Nothing trending right now — check back later.</p>
       )}
 
       {!notice && results && results.length > 0 && (
-        <div className="shelf-scrollbar flex snap-x snap-proximity gap-4 overflow-x-auto pb-2">
-          {results.map((r) => {
-            const isAdded = added.has(r.externalId);
-            return (
-              <button
-                key={r.externalId}
-                type="button"
-                onClick={() => setSelected(r)}
-                className="group w-28 shrink-0 snap-start text-left sm:w-32"
-                title={r.title}
-              >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-line bg-ivory shadow-[0_1px_2px_rgba(38,37,33,0.06)] transition-shadow duration-300 group-hover:shadow-[0_12px_28px_rgba(38,37,33,0.14)]">
-                  <CoverImage
-                    src={r.coverUrl}
-                    title={r.title}
-                    sizes="144px"
-                    className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                  {isAdded && (
-                    <span className="absolute bottom-1.5 right-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-sage-soft text-sage shadow-sm">
-                      <CheckIcon className="h-3.5 w-3.5" />
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2.5 truncate px-0.5 text-sm font-medium text-ink">{r.title}</p>
-                {r.year && <p className="mt-0.5 truncate px-0.5 text-xs text-muted">{r.year}</p>}
-              </button>
-            );
-          })}
+        <div className="shelf">
+          {results.map((r) => (
+            <ShelfCard
+              key={r.externalId}
+              onClick={() => setSelected(r)}
+              coverUrl={r.coverUrl}
+              title={r.title}
+              subtitle={r.year}
+              added={added.has(r.externalId)}
+            />
+          ))}
         </div>
       )}
 

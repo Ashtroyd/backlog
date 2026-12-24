@@ -27,6 +27,9 @@ type Anchor = {
   flipY: number;
   align: "left" | "right";
   below: number;
+  /** The button a pull-down hangs from, so a scroll that leaves it in place
+      (e.g. one the browser reports a frame after the click) keeps it open. */
+  el?: HTMLElement;
 };
 
 /**
@@ -47,6 +50,7 @@ export function useMenu() {
         flipY: r.top,
         align,
         below: 6,
+        el,
       });
     },
     [],
@@ -74,7 +78,7 @@ export function PopoverMenu({
   onClose: () => void;
   sections: MenuSections;
   label: string;
-  /** Blur the page behind — for touch long-press, as iOS does. */
+  /** Dim the page behind — for touch long-press, as iOS does. */
   dim?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -87,7 +91,8 @@ export function PopoverMenu({
       setPos(null);
       return;
     }
-    const { width, height } = panelRef.current.getBoundingClientRect();
+    // Its laid-out size: the panel is still scaled down as it opens.
+    const { offsetWidth: width, offsetHeight: height } = panelRef.current;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     let left = anchor.align === "right" ? anchor.x - width : anchor.x;
@@ -119,14 +124,27 @@ export function PopoverMenu({
       }
     };
     const onDismiss = () => onClose();
+    // Scrolling closes the menu only once its button has actually moved.
+    // Browsers deliver scroll events on the next frame, so the scroll that
+    // brought the button into view can arrive after the click opened the
+    // menu; closing on that would shut the menu the moment it appears.
+    const onScroll = () => {
+      const el = anchor.el;
+      if (el?.isConnected) {
+        const r = el.getBoundingClientRect();
+        const x = anchor.align === "right" ? r.right : r.left;
+        if (Math.abs(r.bottom - anchor.y) < 1 && Math.abs(x - anchor.x) < 1) return;
+      }
+      onClose();
+    };
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("resize", onDismiss);
-    window.addEventListener("scroll", onDismiss, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       cancelAnimationFrame(t);
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", onDismiss);
-      window.removeEventListener("scroll", onDismiss, true);
+      window.removeEventListener("scroll", onScroll, true);
       previous?.focus?.({ preventScroll: true });
     };
   }, [anchor, onClose]);
@@ -161,9 +179,9 @@ export function PopoverMenu({
       {anchor && (
         <div key="menu-layer">
           {/* Backdrop at z-60, panel at z-62: a card lifted by long-press
-              (z-61) sits between them — above the blur, under the menu. */}
+              (z-61) sits between them — above the dimming, under the menu. */}
           <motion.div
-            className={`fixed inset-0 z-[60] ${dim ? "bg-black/25 backdrop-blur-[6px]" : ""}`}
+            className={`fixed inset-0 z-[60] ${dim ? "bg-scrim" : ""}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -188,7 +206,7 @@ export function PopoverMenu({
               top: pos?.top ?? anchor.y,
               transformOrigin: anchor.align === "right" ? "top right" : "top left",
             }}
-            className="fixed z-[62] w-64 overflow-hidden rounded-[14px] border border-line/60 bg-surface/90 py-1 shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl backdrop-saturate-150"
+            className="fixed z-[62] max-h-[calc(100dvh-1rem)] w-[17.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-menu bg-[var(--glass-menu)] p-1.5 shadow-[var(--glass-edge),var(--lift-float)] [backdrop-filter:var(--glass-blur)] forced-colors:border"
           >
             {sections
               .filter((s) => s.length > 0)
@@ -196,7 +214,7 @@ export function PopoverMenu({
                 <div
                   key={si}
                   role="group"
-                  className={si > 0 ? "mt-1 border-t-[6px] border-line/50 pt-1" : ""}
+                  className={si > 0 ? "relative mt-1.5 pt-1.5 before:absolute before:inset-x-2.5 before:top-0 before:h-px before:origin-top before:scale-y-50 before:bg-separator" : ""}
                 >
                   {section.map((item) => (
                     <button
@@ -209,18 +227,18 @@ export function PopoverMenu({
                         onClose();
                         item.onSelect();
                       }}
-                      className={`flex min-h-11 w-full items-center gap-3 px-4 text-left text-subhead outline-none transition-colors hover:bg-ivory focus-visible:bg-ivory disabled:opacity-40 ${
+                      className={`flex min-h-11 w-full items-center gap-2 rounded-seg px-2.5 text-left text-base outline-none transition-colors hover:bg-fill focus-visible:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-transparent active:bg-fill-strong lg:min-h-8 lg:text-sm disabled:opacity-40 ${
                         item.destructive ? "text-danger" : "text-ink"
                       }`}
                     >
-                      <span className="flex w-4 shrink-0 justify-center text-accent">
+                      <span className="flex w-4 shrink-0 justify-center text-ink">
                         {item.checked && <CheckIcon className="h-4 w-4" />}
                       </span>
-                      <span className="flex-1 truncate">{item.label}</span>
+                      <span className="min-w-0 flex-1 py-1 leading-snug [overflow-wrap:anywhere]">{item.label}</span>
                       {item.icon && (
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center ${
-                            item.destructive ? "text-danger" : "text-muted"
+                            item.destructive ? "text-danger" : "text-ink"
                           }`}
                         >
                           {item.icon}

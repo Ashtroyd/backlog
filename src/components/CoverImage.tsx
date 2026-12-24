@@ -25,8 +25,8 @@ export function CoverImage({
 
   if (!src || failed) {
     return (
-      <div className="flex h-full w-full items-center justify-center font-display text-xl text-line-strong">
-        {title.charAt(0)}
+      <div className="@container flex h-full w-full items-center justify-center bg-fill font-semibold text-muted">
+        <span className="text-[clamp(0.875rem,32cqw,2.25rem)] leading-none">{title.charAt(0)}</span>
       </div>
     );
   }

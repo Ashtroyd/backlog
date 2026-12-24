@@ -5,7 +5,9 @@ import { fetchAllMyItems, useAuth, type UpdatePatch } from "@/lib/backlog-store"
 import type { BacklogItem } from "@/lib/types";
 import { EpisodeTracker } from "./EpisodeTracker";
 import { Modal } from "./Modal";
-import { XIcon } from "./icons";
+import { PullDown } from "./ui/Controls";
+import { Notice } from "./ui/Feedback";
+import { SheetBar } from "./ui/SheetBar";
 
 export function WatchTonightModal({ onClose, onSave }: {
   onClose: () => void;
@@ -39,20 +41,19 @@ export function WatchTonightModal({ onClose, onSave }: {
     } finally { setSaving(false); }
   }
   return <Modal open onClose={() => { if (!saving) onClose(); }} sheet>
-    <div className="px-5 py-6 sm:px-7">
-      <div className="flex items-start justify-between gap-3">
-        <div><h2 className="font-display text-2xl font-bold text-ink">Watched tonight</h2><p className="mt-1 text-subhead text-muted">Pick a show and log where you got to.</p></div>
-        <button type="button" onClick={onClose} disabled={saving} aria-label="Close watched tonight" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-ivory disabled:opacity-50"><XIcon className="h-5 w-5" /></button>
-      </div>
-      {loadError ? <p role="alert" className="mt-5 text-subhead text-muted">Couldn’t load your shows. <button type="button" className="min-h-11 text-accent underline" onClick={() => { setLoadError(false); setRevision((value) => value + 1); }}>Try again</button></p>
-        : items == null ? <p role="status" className="mt-5 text-subhead text-muted">Loading your shows…</p>
-        : items.length === 0 ? <p className="mt-5 text-subhead text-muted">Add a series or anime to your library to start logging.</p>
-        : <label className="mt-5 flex flex-col gap-2 text-subhead text-muted">Show
-          <select aria-label="Show" value={selectedId} onChange={(event) => setSelectedId(event.target.value)} disabled={saving} className="min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-ink focus-visible:outline-2 focus-visible:outline-accent">
+    <SheetBar title="Watched tonight" onClose={onClose} closeLabel="Close watched tonight" closeDisabled={saving} />
+    <div className="px-4 pb-8 pt-1 lg:px-6">
+      <p className="type-footnote px-4 pb-3">Pick a show and log where you got to.</p>
+      {loadError ? <Notice kind="error" action={<button type="button" className="btn" onClick={() => { setLoadError(false); setRevision((value) => value + 1); }}>Try again</button>}>Couldn’t load your shows.</Notice>
+        : items == null ? <div className="list-group"><p role="status" className="list-row text-muted">Loading your shows…</p></div>
+        : items.length === 0 ? <p className="type-secondary px-4">Add a series or anime to your library to start logging.</p>
+        : <div className="list-group"><label className="form-row flex-nowrap">
+          <span className="form-label">Show</span>
+          <PullDown aria-label="Show" value={selectedId} onChange={(event) => setSelectedId(event.target.value)} disabled={saving}>
             <option value="">Choose a show</option>
             {items.map((item) => <option key={item.id} value={item.id}>{item.title}{item.status === "in_progress" ? " · Watching" : ""}</option>)}
-          </select>
-        </label>}
+          </PullDown>
+        </label></div>}
       {selected && <EpisodeTracker key={selected.id} item={selected} disabled={saving} onTrack={track} />}
     </div>
   </Modal>;

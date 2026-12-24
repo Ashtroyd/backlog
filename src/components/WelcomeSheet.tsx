@@ -40,29 +40,27 @@ export function WelcomeSheet() {
 
   return (
     <Modal open={open} onClose={close} sheet>
-      <div className="flex min-h-full flex-col px-7 pb-6 pt-12 sm:px-10 sm:pt-10">
-        <h2 className="text-center font-display text-3xl font-bold leading-tight tracking-tight text-ink text-balance">
-          Welcome to <span className="font-brand">Backlog<span className="text-accent">.</span></span>
-        </h2>
-        <ul className="mx-auto mt-10 max-w-sm space-y-7">
-          {FEATURES.map(({ Icon, title, body }) => (
-            <li key={title} className="flex gap-4">
-              <Icon className="mt-0.5 h-8 w-8 shrink-0 text-accent" />
-              <div>
-                <p className="text-subhead font-semibold text-ink">{title}</p>
-                <p className="mt-0.5 text-subhead leading-snug text-muted">{body}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+      <div className="flex min-h-full flex-col">
+        <div className="mx-auto max-w-[25rem] flex-1 px-5 pb-8 pt-14 sm:pt-12">
+          <h2 className="text-balance text-center text-[2.125rem] font-bold leading-[2.5625rem] tracking-[-0.022em] text-ink">
+            Welcome to Backlog
+          </h2>
+          <ul className="mt-9 space-y-7">
+            {FEATURES.map(({ Icon, title, body }) => (
+              <li key={title} className="flex gap-4">
+                <Icon aria-hidden className="mt-0.5 h-7 w-7 shrink-0 text-ink" />
+                <div>
+                  <p className="text-[1.0625rem] font-semibold leading-[1.375rem] text-ink">{title}</p>
+                  <p className="mt-0.5 text-subhead leading-5 text-muted">{body}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
         {/* Pinned to the bottom, as in Apple's welcome screens, so it's
             always in reach however tall the list runs. */}
-        <div className="sticky bottom-0 -mx-7 mt-auto bg-gradient-to-t from-surface via-surface to-surface/0 px-7 pb-2 pt-8 sm:-mx-10 sm:px-10">
-          <button
-            type="button"
-            onClick={close}
-            className="mx-auto flex min-h-[3.25rem] w-full max-w-sm items-center justify-center rounded-2xl bg-accent text-base font-semibold text-white transition-colors hover:bg-accent-hover"
-          >
+        <div className="sticky bottom-0 bg-(--glass-bar) p-4 shadow-[0_-0.5px_0_var(--separator)] [-webkit-backdrop-filter:var(--glass-blur)] [backdrop-filter:var(--glass-blur)]">
+          <button type="button" onClick={close} className="btn btn-large btn-prominent mx-auto flex w-full max-w-90">
             Continue
           </button>
         </div>

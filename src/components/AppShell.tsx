@@ -25,9 +25,11 @@ import { ConfirmProvider } from "./ConfirmDialog";
 import { WelcomeSheet } from "./WelcomeSheet";
 import { Toaster } from "./Toaster";
 import Nav from "./Nav";
+import { PageBarProvider } from "./ui/PageHeader";
 import { BottomNav } from "./BottomNav";
 import { Sidebar } from "./Sidebar";
 import { AccountSheet } from "./AccountSheet";
+import { SteamAutoSync, SteamSheet } from "./Steam";
 
 /**
  * Client-side gate: login screen when signed out, an onboarding step until a
@@ -134,11 +136,13 @@ export default function AppShell({
         >
           <Sidebar />
           <div className="lg:pl-60">
-            <Nav />
-            <main className="mx-auto w-full max-w-6xl px-4 pb-32 sm:px-6 sm:pb-24 lg:px-10">
-              <OfflineBanner />
-              {children}
-            </main>
+            <PageBarProvider>
+              <Nav />
+              <main className="mx-auto w-full max-w-[77.5rem] px-(--gutter) pb-[calc(6.125rem+env(safe-area-inset-bottom))] lg:pb-12">
+                <OfflineBanner />
+                {children}
+              </main>
+            </PageBarProvider>
           </div>
           <BottomNav />
           <AccountSheet
@@ -147,6 +151,8 @@ export default function AppShell({
           />
           <Toaster />
           <WelcomeSheet />
+          <SteamSheet />
+          <SteamAutoSync />
           <CommandPalette />
           <KeyboardShortcuts />
         </NavContext.Provider>

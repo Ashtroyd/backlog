@@ -1,10 +1,11 @@
 "use client";
-import { useEpisodes } from "@/lib/use-episodes";
+import { useEpisodesMany } from "@/lib/use-episodes";
+import { formatNextAir, splitUpNext } from "@/lib/up-next";
+import type { EpisodeAvailability } from "@/lib/episode-data";
 
 import Link from "next/link";
-import Image from "next/image";
 import dynamic from "next/dynamic";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   fetchAllMyItems,
@@ -30,25 +31,34 @@ import {
 } from "@/lib/top-picks";
 import { SECTION_BY_MEDIA, SECTIONS, type Section } from "@/lib/sections";
 import { toast } from "@/lib/toast-bus";
-import { removeWithUndo } from "@/lib/undo";
+import { removeWithUndo, saveWithUndo } from "@/lib/undo";
+import { undoPatchFor } from "@/lib/quick-edit";
 import { todayISODate } from "@/lib/format";
 import { nextWatchEpisodes } from "@/lib/watch-history";
 import type { BacklogItem, Profile } from "@/lib/types";
 import { Avatar } from "./Avatar";
+import { TITLE_DROPS, TRAILING_DROPS } from "./page-title";
 import { CoverImage } from "./CoverImage";
 import { DetailModal } from "./DetailModal";
+import { ShelfCard } from "./ShelfCard";
 import { StarRating } from "./StarRating";
 import { FriendItemModal } from "./friends/FriendItemModal";
 import { RecommendationModal } from "./friends/RecommendationModal";
 import { TopPicksPicker } from "./TopPicksPicker";
 import { TrendingSection } from "./TrendingSection";
 import { EditUpNextSheet } from "./EditUpNextSheet";
+import { GoalSheet, GoalsCard, useGoalYear } from "./Goals";
+import { SteamSuggestions } from "./Steam";
 import { SkeletonShelves } from "./AppSkeleton";
 import { readUserCache, writeUserCache } from "@/lib/boot-cache";
+import { onSteamChange } from "@/lib/steam-client";
 import { useOnline } from "@/lib/use-online";
-import { ChevronRightIcon, PlusIcon } from "./icons";
+import { ListRow, SectionHeading } from "./ui/List";
+import { PageHeader, useIsDesktop } from "./ui/PageHeader";
+import { BookIcon, CalendarIcon, ChevronRightIcon, ClockIcon, PlusIcon } from "./icons";
 
 type FriendPicks = { profile: Profile; picks: TopPick[] };
+const NO_ITEMS: BacklogItem[] = [];
 const StartPicker = dynamic(() => import("./StartPicker"));
 const WatchTonightModal = dynamic(() => import("./WatchTonightModal").then((module) => module.WatchTonightModal));
 
@@ -77,6 +87,8 @@ const EMPTY_PROFILE: Profile = {
 /** Every shelf the homescreen can show, in the app's default order. */
 const DEFAULT_ORDER = [
   "continue",
+  "waiting",
+  "ended",
   "reviews",
   "friends",
   "picks",
@@ -92,6 +104,8 @@ function shelfCoverId(shelf: SectionKey, itemId: string) {
 
 const SHELF_LABELS: Record<SectionKey, string> = {
   continue: "Continue",
+  waiting: "Waiting",
+  ended: "Finished Airing",
   reviews: "Recent Reviews",
   friends: "From Your Friends",
   picks: "Top Picks",
@@ -118,8 +132,15 @@ function parseLayout(saved: string[] | null | undefined): {
     kept.push(key as SectionKey);
     if (isHidden) hidden.add(key as SectionKey);
   }
-  const missing = DEFAULT_ORDER.filter((k) => !kept.includes(k));
-  return { order: [...kept, ...missing], hidden };
+  // A shelf added since the layout was saved goes right after the shelf it
+  // follows by default (Waiting after Continue), not at the very bottom.
+  const order = [...kept];
+  DEFAULT_ORDER.forEach((key, i) => {
+    if (order.includes(key)) return;
+    const after = i > 0 ? order.indexOf(DEFAULT_ORDER[i - 1]) : -1;
+    order.splice(after + 1, 0, key);
+  });
+  return { order, hidden };
 }
 
 function serializeLayout(order: SectionKey[], hidden: Set<SectionKey>): string[] {
@@ -136,6 +157,8 @@ export default function Home() {
   const [watchTonightOpen, setWatchTonightOpen] = useState(false);
   const { session, profile, setProfile } = useAuth();
   const myId = session?.user?.id ?? null;
+  const goalYear = useGoalYear(myId);
+  const [goalsOpen, setGoalsOpen] = useState(false);
   const month = currentMonth();
 
   // Last visit's shelves draw straight away and are replaced as fresh data
@@ -148,6 +171,12 @@ export default function Home() {
     cached?.continueItems ?? null,
   );
   const [reviews, setReviews] = useState<BacklogItem[] | null>(cached?.reviews ?? null);
+  // In-progress titles split by whether there's anything to watch yet.
+  const episodes = useEpisodesMany(continueItems ?? NO_ITEMS);
+  const upNext = useMemo(
+    () => splitUpNext(continueItems ?? NO_ITEMS, episodes),
+    [continueItems, episodes],
+  );
   const [recs, setRecs] = useState<Recommendation[] | null>(cached?.recs ?? null);
   const [openRec, setOpenRec] = useState<Recommendation | null>(null);
   const [picks, setPicks] = useState<TopPick[] | null>(cached?.picks ?? null);
@@ -229,7 +258,8 @@ export default function Home() {
     const result = await updateItemDirect(item, patch);
     if (!result.error) {
       patchLocalItem(item.id, result.fields as Partial<BacklogItem>);
-      if (patch.watch && result.fields.status === "in_progress") {
+      // Started (or put back) in progress: onto the front of the shelves.
+      if (result.fields.status === "in_progress") {
         setContinueItems((prev) => [
           { ...item, ...result.fields } as BacklogItem,
           ...(prev ?? []).filter((row) => row.id !== item.id),
@@ -280,10 +310,18 @@ export default function Home() {
   // Offline, the cached shelves stand; coming back online refreshes them.
   const online = useOnline();
 
+  // A Steam sync puts the games just played at the front of Continue.
+  useEffect(() => {
+    if (!myId) return;
+    return onSteamChange(() => {
+      fetchContinueItems(myId, 24).then(setContinueItems).catch(() => {});
+    });
+  }, [myId]);
+
   useEffect(() => {
     if (!myId || !online) return;
     // A failed shelf shows as empty rather than leaving placeholders up.
-    fetchContinueItems(myId)
+    fetchContinueItems(myId, 24)
       .then(setContinueItems)
       .catch(() => setContinueItems((prev) => prev ?? []));
     fetchRecentReviews(myId)
@@ -315,7 +353,11 @@ export default function Home() {
   function hasContent(key: SectionKey): boolean {
     switch (key) {
       case "continue":
-        return !!continueItems && continueItems.length > 0;
+        return upNext.continue.length > 0;
+      case "waiting":
+        return upNext.waiting.length > 0;
+      case "ended":
+        return upNext.ended.length > 0;
       case "reviews":
         return !!reviews && reviews.length > 0;
       case "friends":
@@ -340,13 +382,14 @@ export default function Home() {
   function renderSection(key: SectionKey): React.ReactNode {
     switch (key) {
       case "continue":
-        return continueItems && continueItems.length > 0 ? (
+        return upNext.continue.length > 0 ? (
           <HomeSection title="Continue">
-            <Shelf>
-              {continueItems.map((item) => (
+            <Shelf width="continue">
+              {upNext.continue.map((item) => (
                 <ContinueCard
                   key={item.id}
                   item={item}
+                  availability={episodes[item.id]}
                   onOpen={() => openItemModal(item, "continue")}
                   onSave={saveItem}
                 />
@@ -355,37 +398,84 @@ export default function Home() {
           </HomeSection>
         ) : null;
 
+      case "waiting":
+        return upNext.waiting.length > 0 ? (
+          <HomeSection
+            title="Waiting"
+            action={
+              <Link href="/calendar" className="btn-plain">
+                See calendar
+                <ChevronRightIcon aria-hidden className="h-4 w-4" />
+              </Link>
+            }
+          >
+            <RowShelf>
+              {upNext.waiting.map((item) => (
+                <WaitingCard
+                  key={item.id}
+                  item={item}
+                  availability={episodes[item.id]}
+                  onOpen={() => openItemModal(item, "waiting")}
+                />
+              ))}
+            </RowShelf>
+          </HomeSection>
+        ) : null;
+
+      case "ended":
+        return upNext.ended.length > 0 ? (
+          <HomeSection title="Finished Airing">
+            <RowShelf>
+              {upNext.ended.map((item) => (
+                <EndedCard
+                  key={item.id}
+                  item={item}
+                  onOpen={() => openItemModal(item, "ended")}
+                  onComplete={() =>
+                    saveWithUndo({
+                      message: `${item.title} · Completed`,
+                      save: (p: UpdatePatch) => saveItem(item, p),
+                      patch: { status: "completed" },
+                      undo: undoPatchFor(item, { status: "completed" }),
+                    })
+                  }
+                />
+              ))}
+            </RowShelf>
+          </HomeSection>
+        ) : null;
+
       case "reviews":
         return reviews && reviews.length > 0 ? (
           <HomeSection title="Recent Reviews">
-            <Shelf>
+            <Shelf width="review">
               {reviews.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => openItemModal(item, "reviews")}
-                  className="flex w-80 shrink-0 snap-start gap-4 rounded-xl border border-line bg-surface p-4 text-left transition-colors hover:border-line-strong"
+                  className="flex items-start gap-3 rounded-group bg-group p-4 text-left transition-opacity active:opacity-70 forced-colors:border"
                 >
                   <motion.div
                     layoutId={shelfCoverId("reviews", item.id)}
-                    className="relative h-28 w-20 shrink-0 overflow-hidden rounded-lg bg-ivory"
+                    className="relative h-21 w-14 shrink-0 overflow-hidden rounded-thumb shadow-poster"
                   >
                     <CoverImage
                       src={item.cover_url}
                       title={item.title}
-                      sizes="80px"
+                      sizes="56px"
                     />
                   </motion.div>
                   <div className="min-w-0">
-                    <p className="line-clamp-2 text-sm font-medium text-ink">
+                    <p className="truncate text-subhead font-semibold text-ink">
                       {item.title}
                     </p>
                     {item.rating != null && (
-                      <div className="mt-1.5">
+                      <div className="mt-0.5">
                         <StarRating value={item.rating} size={12} />
                       </div>
                     )}
-                    <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-body">
+                    <p className="mt-1 line-clamp-3 text-subhead leading-5 text-body">
                       {item.review ?? item.current_thoughts}
                     </p>
                   </div>
@@ -399,14 +489,10 @@ export default function Home() {
         return recs && recs.length > 0 ? (
           <HomeSection
             title="From Your Friends"
-           
             action={
-              <Link
-                href="/friends"
-                className="flex min-h-11 items-center gap-0.5 text-subhead text-accent hover:text-accent-hover"
-              >
+              <Link href="/friends" className="btn-plain">
                 See All
-                <ChevronRightIcon className="h-4 w-4" />
+                <ChevronRightIcon aria-hidden className="h-4 w-4" />
               </Link>
             }
           >
@@ -436,13 +522,12 @@ export default function Home() {
         return (
           <HomeSection
             title={`Top Picks · ${monthLabel(month)}`}
-           
             action={
               picks && picks.length > 0 ? (
                 <button
                   type="button"
                   onClick={openPicker}
-                  className="min-h-11 text-subhead text-accent hover:text-accent-hover"
+                  className="btn-plain"
                 >
                   Edit
                 </button>
@@ -450,14 +535,13 @@ export default function Home() {
             }
           >
             {picks == null ? null : picks.length === 0 ? (
-              <button
-                type="button"
-                onClick={openPicker}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line py-8 text-sm font-medium text-muted transition-colors hover:border-line-strong hover:text-ink"
-              >
-                <PlusIcon className="h-4 w-4" />
-                Choose up to 5 favourites to feature this month
-              </button>
+              <div className="list-group">
+                <ListRow
+                  icon={<PlusIcon />}
+                  title="Choose up to 5 favourites to feature this month"
+                  onClick={openPicker}
+                />
+              </div>
             ) : (
               <Shelf>
                 {picks.map((p) => (
@@ -475,15 +559,15 @@ export default function Home() {
             )}
 
             {friendPicks && friendPicks.length > 0 && (
-              <div className="mt-8 space-y-6">
+              <div className="mt-5 space-y-5">
                 {friendPicks.map((f) => (
                   <div key={f.profile.id}>
                     <Link
                       href={`/friends/${f.profile.username}`}
-                      className="mb-2.5 flex w-fit items-center gap-2 text-sm font-medium text-ink transition-colors hover:text-accent"
+                      className="btn-plain mb-3 max-w-full gap-2 text-subhead font-semibold lg:text-subhead"
                     >
-                      <Avatar profile={f.profile} size={22} />
-                      {f.profile.display_name}
+                      <Avatar profile={f.profile} size={24} />
+                      <span className="truncate">{f.profile.display_name}</span>
                     </Link>
                     <Shelf>
                       {f.picks.map((p) => (
@@ -510,11 +594,12 @@ export default function Home() {
         );
 
       case "trending":
-        return myId ? (
-          <TrendingSection userId={myId} />
-        ) : null;
+        return myId ? <TrendingSection userId={myId} /> : null;
     }
   }
+
+  const desktop = useIsDesktop();
+  const hintId = useId();
 
   if (!profile) return null;
 
@@ -527,43 +612,94 @@ export default function Home() {
     month: "long",
   });
 
-  return (
-    <div className="pb-4 pt-10 sm:pt-12">
-      <p className="text-footnote font-semibold uppercase tracking-wide text-muted">
-        {today}
-      </p>
-      <h1 className="mt-0.5 font-display text-4xl font-bold tracking-tight text-ink">
-        Up Next
-      </h1>
-      <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button type="button" onClick={() => { setStartPickerMounted(true); setStartPickerOpen(true); }} className="min-h-11 rounded-full bg-accent px-5 text-subhead font-medium text-white transition-colors hover:bg-accent-hover">Help me choose</button>
-        <p className="text-footnote text-muted">Something for the time and mood you’re in.</p>
-        <Link href="/recap" className="min-h-11 rounded-full bg-ivory px-5 py-2.5 text-subhead font-medium text-accent">Monthly recap →</Link>
-        <button type="button" onClick={() => setWatchTonightOpen(true)} className="min-h-11 rounded-full bg-ivory px-5 text-subhead font-medium text-accent hover:bg-line">Watched tonight</button>
+  // First visit only (later ones start from the cached shelves): a
+  // placeholder instead of shelves popping in one by one.
+  const loading = continueItems === null || reviews === null || picks === null;
+  // With every shelf hidden or empty, the side column has the page to itself.
+  const alone = desktop && !loading && visible.length === 0;
+  const shelf = (key: SectionKey) => <Fragment key={key}>{renderSection(key)}</Fragment>;
+
+  const buttons = (
+    <>
+      <button
+        type="button"
+        aria-describedby={hintId}
+        onClick={() => { setStartPickerMounted(true); setStartPickerOpen(true); }}
+        className="btn btn-prominent flex-1 max-sm:px-2 max-[359px]:text-subhead sm:flex-none"
+      >
+        Help me choose
+      </button>
+      <button type="button" onClick={() => setWatchTonightOpen(true)} className="btn flex-1 max-sm:px-2 max-[359px]:text-subhead sm:flex-none">
+        Watched tonight
+      </button>
+    </>
+  );
+  const hint = "Something for the time and mood you’re in.";
+
+  const goals = goalYear.goals && goalYear.goals.length > 0 && (
+    <GoalsCard goals={goalYear.goals} items={goalYear.items} year={goalYear.year} onEdit={() => setGoalsOpen(true)} />
+  );
+  const links = (
+    <nav aria-label="More from Up Next" className={`${SECTION_GAP} lg:mt-6`}>
+      <div className="list-group">
+        {/* The desktop sidebar already has it. */}
+        {!desktop && <ListRow icon={<CalendarIcon />} title="Calendar" href="/calendar" opens />}
+        <ListRow icon={<BookIcon />} title="Diary" href="/diary" opens />
+        <ListRow icon={<ClockIcon />} title="Monthly recap" href="/recap" opens />
+        {goalYear.goals?.length === 0 && (
+          <ListRow icon={<PlusIcon />} title={`Set a ${goalYear.year} goal`} onClick={() => setGoalsOpen(true)} opens />
+        )}
       </div>
+    </nav>
+  );
 
-      {watchTonightOpen && <WatchTonightModal onClose={() => setWatchTonightOpen(false)} onSave={saveItem} />}
+  // The person's own order runs straight down the page. The parts that aren't
+  // shelves keep fixed places in it: the buttons after the first shelf, the
+  // goals and links after the second. On desktop those sit beside the first
+  // two shelves instead, and the rest run the full width below.
+  return (
+    <div className={`pb-4 ${TITLE_DROPS}`}>
+      <PageHeader title="Up Next" eyebrow={today} actions={desktop ? buttons : undefined}>
+        {desktop && <p id={hintId} className="type-footnote mt-1.5 text-right">{hint}</p>}
+      </PageHeader>
 
-      {/* First visit only (later ones start from the cached shelves):
-          placeholders instead of shelves popping in one by one. */}
-      {continueItems === null || reviews === null || picks === null ? (
-        <SkeletonShelves />
-      ) : (
-        visible.map((key) => <Fragment key={key}>{renderSection(key)}</Fragment>)
-      )}
+      {/* The side column drops below when large text leaves no room beside it. */}
+      <div className="lg:-mt-3 lg:flex lg:flex-wrap lg:items-start lg:gap-x-8">
+        <div className={`min-w-0 max-lg:[&>section:first-child]:mt-5 lg:[&>section:first-child]:mt-6 ${alone ? "hidden" : "lg:flex-[1_1_22rem]"}`}>
+          {loading ? <SkeletonShelves rows={1} /> : visible.slice(0, 1).map(shelf)}
+          {!desktop && (
+            <div className="mt-3.5">
+              <div className="flex flex-wrap gap-2">{buttons}</div>
+              <p id={hintId} className="type-footnote mt-2 text-center sm:text-left">{hint}</p>
+            </div>
+          )}
+          {!loading && visible.slice(1, 2).map(shelf)}
+        </div>
+        <div className={`min-w-0 lg:[&>:first-child]:mt-6 ${alone ? "w-full max-w-[41rem]" : "lg:w-72 lg:max-w-full"}`}>
+          {desktop ? <>{goals}{links}</> : <>{links}{goals}</>}
+          {myId && <SteamSuggestions userId={myId} />}
+        </div>
+      </div>
+      {!loading && visible.slice(2).map(shelf)}
 
-      <div className="mt-14 flex justify-center">
+      <div className="mt-9 flex justify-center">
         <button
           type="button"
           onClick={() => {
             setEditSession((n) => n + 1);
             setEditOpen(true);
           }}
-          className="min-h-11 rounded-full bg-ivory px-5 text-subhead font-medium text-accent transition-colors hover:bg-line"
+          className="btn"
         >
           Edit Up Next
         </button>
       </div>
+
+      {goalsOpen && myId && goalYear.goals && (
+        <GoalSheet userId={myId} year={goalYear.year} goals={goalYear.goals} onClose={() => setGoalsOpen(false)} onSaved={goalYear.reload} />
+      )}
+
+      {watchTonightOpen && <WatchTonightModal onClose={() => setWatchTonightOpen(false)} onSave={saveItem} />}
 
       <EditUpNextSheet
         key={editSession}
@@ -629,6 +765,9 @@ export default function Home() {
   );
 }
 
+/** Space above a block: 28 px, 36 on desktop. */
+const SECTION_GAP = "mt-7 lg:mt-9";
+
 function HomeSection({
   title,
   action,
@@ -639,87 +778,53 @@ function HomeSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-9">
-      <div className="mb-3 flex min-h-11 items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-bold tracking-tight text-ink">
-          {title}
-        </h2>
-        {action}
-      </div>
+    <section className={SECTION_GAP}>
+      <SectionHeading trailing={action} className={TRAILING_DROPS}>{title}</SectionHeading>
       {children}
     </section>
   );
 }
 
-function Shelf({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="shelf-scrollbar flex snap-x snap-proximity gap-4 overflow-x-auto pb-2">
-      {children}
-    </div>
-  );
+/** Item widths; the wide ones shrink on the narrowest phones so the next one peeks. */
+const SHELF_WIDTH = {
+  poster: "",
+  continue: "[--shelf-w:12.5rem] lg:[--shelf-w:11.5rem]",
+  review: "[--shelf-w:min(18.75rem,100vw-4rem)]",
+  rows: "[--shelf-w:min(20.375rem,100vw-4rem)] lg:[--shelf-w:18.5rem]",
+};
+
+function Shelf({
+  width = "poster",
+  children,
+}: {
+  width?: keyof typeof SHELF_WIDTH;
+  children: React.ReactNode;
+}) {
+  return <div className={`shelf ${SHELF_WIDTH[width]}`}>{children}</div>;
 }
 
-function ShelfCard({
-  href,
-  onClick,
-  coverUrl,
-  title,
-  subtitle,
-  ratingValue,
-  coverLayoutId,
-}: {
-  href?: string;
-  onClick?: () => void;
-  coverLayoutId?: string;
-  coverUrl: string | null;
-  title: string;
-  subtitle?: React.ReactNode;
-  ratingValue?: number | null;
-}) {
-  const content = (
-    <>
-      <motion.div
-        layoutId={coverLayoutId}
-        className="relative aspect-[2/3] overflow-hidden rounded-xl border border-line bg-ivory shadow-[0_1px_2px_rgba(38,37,33,0.06)] transition-shadow duration-300 group-hover:shadow-[0_12px_28px_rgba(38,37,33,0.14)]"
-      >
-        <CoverImage
-          src={coverUrl}
-          title={title}
-          sizes="144px"
-          className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-        />
-      </motion.div>
-      <p className="mt-2.5 truncate px-0.5 text-sm font-medium text-ink">
-        {title}
-      </p>
-      {ratingValue != null && (
-        <div className="mt-0.5 px-0.5">
-          <StarRating value={ratingValue} size={11} />
-        </div>
-      )}
-      {subtitle && (
-        <p className="mt-0.5 truncate px-0.5 text-xs text-muted">{subtitle}</p>
-      )}
-    </>
-  );
-  const className = "group block w-28 shrink-0 snap-start text-left sm:w-32";
-  return href ? (
-    <Link href={href} className={className} title={title}>
-      {content}
-    </Link>
-  ) : (
-    <button type="button" onClick={onClick} className={className} title={title}>
-      {content}
-    </button>
+/** Rows in columns of three, so ten titles still take one screen. */
+function RowShelf({ children }: { children: React.ReactNode[] }) {
+  const columns: React.ReactNode[][] = [];
+  for (let i = 0; i < children.length; i += 3) columns.push(children.slice(i, i + 3));
+  if (columns.length === 1) return <div className="list-group">{children}</div>;
+  return (
+    <div className={`shelf items-start ${SHELF_WIDTH.rows}`}>
+      {columns.map((rows, i) => (
+        <div key={i} className="list-group">{rows}</div>
+      ))}
+    </div>
   );
 }
 
 function ContinueCard({
   item,
+  availability,
   onOpen,
   onSave,
 }: {
   item: BacklogItem;
+  availability: EpisodeAvailability | null | undefined;
   onOpen: () => void;
   onSave: (
     item: BacklogItem,
@@ -731,7 +836,6 @@ function ContinueCard({
   const total =
     item.meta?.episodes && item.meta.episodes > 0 ? item.meta.episodes : null;
   const watched = item.progress ?? 0;
-  const availability = useEpisodes(item);
   const available = availability ? Math.max(0, availability.aired - watched) : 0;
   const label = episodic
     ? `${watched}${total ? ` / ${total}` : ""} episodes`
@@ -757,49 +861,34 @@ function ContinueCard({
     episodic && total ? Math.min(1, Math.max(0, watched / total)) : null;
   const caughtUp = total != null && watched >= total;
 
-  // TV-app "Up Next" card: landscape, the poster over a blurred wash of
-  // itself, progress along the bottom, +1 right on the artwork.
   return (
-    <div className="group relative aspect-video w-72 shrink-0 snap-start overflow-hidden rounded-xl bg-ink shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:w-80">
+    <div className="group relative">
       <button
         type="button"
         onClick={onOpen}
         aria-label={`Open ${item.title}`}
-        className="absolute inset-0 z-10 rounded-xl focus-visible:outline-offset-4"
+        className="absolute inset-0 z-10 rounded-poster-lg"
       />
-      {item.cover_url && (
-        <Image
-          src={item.cover_url}
-          alt=""
-          aria-hidden
-          fill
-          sizes="320px"
-          className="scale-125 object-cover opacity-80 blur-xl saturate-150"
-        />
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/5" />
-      <div className="absolute inset-3 flex gap-3.5">
-        <motion.div
-          layoutId={shelfCoverId("continue", item.id)}
-          className="relative aspect-[2/3] h-full shrink-0 overflow-hidden rounded-md bg-ivory shadow-[0_8px_20px_rgba(0,0,0,0.35)]"
-        >
-          <CoverImage src={item.cover_url} title={item.title} sizes="96px" />
-        </motion.div>
-        <div className="flex min-w-0 flex-1 flex-col justify-end pr-8 text-white">
-        <p className="line-clamp-2 text-subhead font-semibold leading-snug">
-          {item.title}
-        </p>
-        <p className="mt-0.5 text-footnote tabular-nums text-white/75">{label}</p>
-        {available > 0 && <p className="mt-1 text-caption2 font-semibold text-white">{available} {available === 1 ? "episode" : "episodes"} available</p>}
+      <motion.div
+        layoutId={shelfCoverId("continue", item.id)}
+        className="relative aspect-[2/3] overflow-hidden rounded-poster-lg shadow-poster transition-shadow duration-200 group-hover:shadow-float"
+      >
+        <CoverImage src={item.cover_url} title={item.title} sizes="200px" />
         {fraction != null && (
-          <span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/30">
+          <span className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-white/35 backdrop-blur">
             <span
               className="block h-full rounded-full bg-white"
               style={{ width: `${Math.max(fraction * 100, 3)}%` }}
             />
           </span>
         )}
-        </div>
+      </motion.div>
+      <p className="mt-2.5 truncate text-[1.0625rem] font-semibold leading-[1.375rem] text-ink lg:text-subhead lg:leading-5">
+        {item.title}
+      </p>
+      <div className={`type-secondary ${episodic ? "min-h-10 pr-13 lg:min-h-9 lg:pr-10" : ""}`}>
+        <p className="truncate tabular-nums">{label}</p>
+        {available > 0 && <p className="truncate">{available} {available === 1 ? "episode" : "episodes"} available</p>}
       </div>
       {episodic && (
         <button
@@ -809,15 +898,98 @@ function ContinueCard({
           aria-label={
             caughtUp
               ? `${item.title}: caught up`
-              : `Add one episode watched for ${item.title}`
+              : `+1 episode watched for ${item.title}`
           }
-          className="absolute right-2 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-60"
+          className="btn-round absolute bottom-0 right-0 z-20 text-subhead font-semibold tabular-nums lg:text-footnote"
         >
-          <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-white/25 px-2 text-footnote font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/40">
-            {busy ? "…" : caughtUp ? "✓" : "+1"}
-          </span>
+          {busy ? "…" : caughtUp ? "✓" : "+1"}
         </button>
       )}
+    </div>
+  );
+}
+
+/** Caught up, more on the way: when the next episode lands. */
+function WaitingCard({
+  item,
+  availability,
+  onOpen,
+}: {
+  item: BacklogItem;
+  availability: EpisodeAvailability | null | undefined;
+  onOpen: () => void;
+}) {
+  const when = formatNextAir(availability?.nextAirAt ?? null);
+  const watched = item.progress ?? 0;
+  return (
+    <button type="button" onClick={onOpen} className="list-row list-row-poster flex-wrap">
+      <RowCover shelf="waiting" item={item} />
+      <span className="min-w-0 flex-[1_1_4rem]">
+        <span className="line-clamp-2 font-semibold">{item.title}</span>
+        <span className="type-secondary block">
+          {when
+            ? `Episode ${watched + 1}`
+            : `Caught up · ${watched} ${watched === 1 ? "episode" : "episodes"}`}
+        </span>
+      </span>
+      <span className="ml-auto max-w-[45%] shrink-0 text-right font-semibold">{when ?? "No date yet"}</span>
+    </button>
+  );
+}
+
+function RowCover({ shelf, item }: { shelf: SectionKey; item: BacklogItem }) {
+  return (
+    <motion.span
+      layoutId={shelfCoverId(shelf, item.id)}
+      className="relative h-15 w-10 shrink-0 overflow-hidden rounded-thumb shadow-poster"
+    >
+      <CoverImage src={item.cover_url} title={item.title} sizes="40px" />
+    </motion.span>
+  );
+}
+
+/** Caught up on a show that's over: nothing left but to call it done. */
+function EndedCard({
+  item,
+  onOpen,
+  onComplete,
+}: {
+  item: BacklogItem;
+  onOpen: () => void;
+  onComplete: () => Promise<{ error: string | null }>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const watched = item.progress ?? 0;
+  return (
+    <div className="list-row list-row-poster hover:bg-(--fill-soft)">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Open ${item.title}`}
+        className="absolute inset-0 rounded-group focus-visible:-outline-offset-3"
+      />
+      <RowCover shelf="ended" item={item} />
+      <div className="min-w-0 flex-1">
+        <p className="line-clamp-2 font-semibold">{item.title}</p>
+        <p className="type-secondary">
+          {watched === 1 ? "1 episode watched" : `All ${watched} episodes watched`}
+        </p>
+      </div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await onComplete();
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className="btn min-h-8.5 px-3 text-footnote after:absolute after:-inset-y-1.5 after:inset-x-0 lg:min-h-7 lg:text-footnote"
+      >
+        {busy ? "Saving…" : "Mark completed"}
+      </button>
     </div>
   );
 }

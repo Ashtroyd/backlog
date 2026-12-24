@@ -1,17 +1,9 @@
 import type { Metadata } from "next";
-import { Source_Serif_4 } from "next/font/google";
 import { MotionConfig } from "motion/react";
 import { themeScript } from "@/lib/theme-script";
 import { bootScript } from "@/lib/boot-script";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import "./globals.css";
-
-const serif = Source_Serif_4({
-  variable: "--font-source-serif",
-  subsets: ["latin"],
-  weight: ["600"],
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: {
@@ -38,11 +30,13 @@ export const viewport = {
   // pad the top bar, tab bar and sheets.
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
     { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
 
+// Runs before first paint: picks San Francisco over Inter (globals.css).
+const fontScript = `(function(){try{if(/Mac|iPhone|iPad|iPod/.test(navigator.platform))document.documentElement.setAttribute('data-apple','');}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -54,10 +48,10 @@ export default function RootLayout({
       lang="en"
       data-theme="light"
       suppressHydrationWarning
-      className={`${serif.variable} h-full`}
+      className="h-full"
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: fontScript + themeScript }} />
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body className="min-h-full">

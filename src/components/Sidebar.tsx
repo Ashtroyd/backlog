@@ -9,15 +9,18 @@ import { useOpenAccount, useUnread } from "@/lib/nav-context";
 import { Avatar } from "./Avatar";
 import { NotificationCenter } from "./NotificationCenter";
 import {
+  BookIcon,
   ChatIcon,
   FilmIcon,
   GamepadIcon,
   SearchIcon,
   SharedIcon,
   SparklesIcon,
+  TrendingUpIcon,
   TvIcon,
   UpNextIcon,
   UsersIcon,
+  CalendarIcon,
 } from "./icons";
 
 const SECTION_ICONS = {
@@ -44,20 +47,14 @@ function Item({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${
-        active
-          ? "bg-accent font-medium text-white"
-          : "text-ink hover:bg-line/60"
+      className={`flex min-h-8 items-center gap-2.5 rounded-seg px-2.5 text-sm text-ink transition-colors ${
+        active ? "bg-fill font-semibold forced-colors:outline" : "hover:bg-fill/50 active:bg-fill"
       }`}
     >
-      <Icon className={`h-[18px] w-[18px] ${active ? "" : "text-accent"}`} />
+      <Icon className={"h-[18px] w-[18px] shrink-0 text-accent-icon"} />
       <span className="flex-1">{label}</span>
       {!!badge && (
-        <span
-          className={`text-footnote font-semibold tabular-nums ${
-            active ? "text-white/85" : "text-accent"
-          }`}
-        >
+        <span className="font-normal tabular-nums text-muted">
           {badge > 99 ? "99+" : badge}
         </span>
       )}
@@ -67,7 +64,7 @@ function Item({
 
 function Heading({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-1 mt-5 px-2.5 text-caption2 font-semibold text-muted">
+    <p className="mb-1 mt-4 px-2.5 text-xs font-semibold tracking-normal text-muted">
       {children}
     </p>
   );
@@ -89,13 +86,13 @@ export function Sidebar() {
       : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-line bg-ivory/50 backdrop-blur-xl lg:flex">
-      <div className="flex h-16 shrink-0 items-center justify-between pl-5 pr-2">
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col bg-sidebar shadow-[inset_-0.5px_0_0_var(--separator)] lg:flex">
+      <div className="flex h-13 shrink-0 items-center justify-between pl-[1.375rem] pr-3">
         <Link
           href="/"
-          className="font-brand text-xl font-semibold tracking-tight text-ink"
+          className="text-[1.0625rem] font-bold leading-snug tracking-[-0.015em] text-ink"
         >
-          Backlog<span className="text-accent">.</span>
+          Backlog
         </Link>
         <NotificationCenter align="left" />
       </div>
@@ -104,19 +101,22 @@ export function Sidebar() {
         <button
           type="button"
           onClick={() => openCommandPalette()}
-          className="flex min-h-9 w-full items-center gap-2 rounded-lg bg-line/60 px-2.5 text-sm text-muted transition-colors hover:bg-line"
+          className="flex min-h-8 w-full items-center gap-2 rounded-field bg-fill px-2.5 text-sm text-muted transition-colors hover:bg-fill-strong"
         >
           <SearchIcon className="h-4 w-4" />
           <span className="flex-1 text-left">Search</span>
-          <kbd className="font-sans text-footnote">⌘K</kbd>
+          <kbd className="font-sans text-xs tracking-normal">⌘K</kbd>
         </button>
       </div>
 
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4 pt-3">
         <Item href="/" label="Up Next" Icon={UpNextIcon} active={on("/")} />
+        <Item href="/calendar" label="Calendar" Icon={CalendarIcon} active={on("/calendar")} />
+        <Item href="/diary" label="Diary" Icon={BookIcon} active={on("/diary")} />
+        <Item href="/year" label="Your Year" Icon={TrendingUpIcon} active={on("/year")} />
 
         <Heading>Library</Heading>
-        <div className="space-y-0.5">
+        <div>
           {SECTION_SLUGS.map((slug) => (
             <Item
               key={slug}
@@ -129,7 +129,7 @@ export function Sidebar() {
         </div>
 
         <Heading>Friends</Heading>
-        <div className="space-y-0.5">
+        <div>
           <Item href="/friends" label="People" Icon={UsersIcon} active={on("/friends")} />
           <Item
             href="/messages"
@@ -143,15 +143,15 @@ export function Sidebar() {
       </nav>
 
       {profile && (
-        <div className="shrink-0 border-t border-line p-3">
+        <div className="shrink-0 px-3 py-1 shadow-[inset_0_0.5px_0_var(--separator)]">
           <button
             type="button"
             onClick={openAccount}
-            className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:bg-line/60"
+            className="flex min-h-12 w-full items-center gap-2.5 rounded-seg px-2.5 text-left transition-colors hover:bg-fill/50"
           >
             <Avatar profile={profile} size={28} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-ink">
+              <span className="block truncate text-sm font-semibold leading-tight text-ink">
                 {profile.display_name}
               </span>
               <span className="block truncate text-caption2 text-muted">

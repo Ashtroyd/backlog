@@ -2,6 +2,8 @@
  * Run: node tests/support/review-server.mjs
  * Then: NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3101 NEXT_PUBLIC_SUPABASE_ANON_KEY=review-only npm run dev -- --port 3100
  * Browse http://127.0.0.1:3102; sign in with reviewer@example.test / review-only.
+ * REVIEW_SAMPLE=1 swaps the small test library for a full invented one, with
+ * posters and friends (see .claude/skills/previewing-full-pages).
  */
 import http from "node:http";
 import net from "node:net";
@@ -116,9 +118,67 @@ let items = [
     title: "3DMark",
     status: "backlog",
   },
+  {
+    ...base,
+    id: "game-6",
+    external_id: "tt0000006",
+    media_type: "game",
+    title: "Hollow Knight",
+    status: "backlog",
+  },
+  {
+    ...base,
+    id: "movie-1",
+    external_id: "6",
+    media_type: "movie",
+    title: "Review Film",
+    status: "backlog",
+  },
+  // Not out yet, for the release calendar.
+  {
+    ...base,
+    id: "movie-2",
+    external_id: "tt0000007",
+    media_type: "movie",
+    title: "Future Film",
+    status: "backlog",
+    release_year: 2099,
+  },
+  {
+    ...base,
+    id: "game-7",
+    external_id: "7",
+    media_type: "game",
+    title: "Future Game",
+    status: "backlog",
+    release_year: 2099,
+  },
 ];
 let failNext = false;
 let watchSessions = [];
+let diaryEntries = [];
+let episodeRatings = [];
+let goals = [];
+let steamLinks = [];
+let steamPlaytime = [];
+let steamPrivate = false;
+/** Tables only the sample library fills; without it they answer with nothing. */
+let tables = {};
+const sample = process.env.REVIEW_SAMPLE
+  ? await import("../../.claude/skills/previewing-full-pages/scripts/sample.mjs")
+  : null;
+if (sample) ({ items, goals, diaryEntries, watchSessions, tables } = sample.sampleState(base, profile));
+// A stand-in Steam library: one game in the review library and played
+// long ago, one waiting in the backlog, and two not in the library.
+const daysAgo = (n) => Math.floor(Date.now() / 1000) - n * 86400;
+const steamGames = [
+  { appid: 1, name: "Beast of Reincarnation", playtime_forever: 480, rtime_last_played: daysAgo(30) },
+  { appid: 5, name: "3DMark", playtime_forever: 0, rtime_last_played: 0 },
+  { appid: 1145360, name: "Hades", playtime_forever: 600, rtime_last_played: daysAgo(2) },
+  { appid: 620, name: "Portal 2", playtime_forever: 900, rtime_last_played: daysAgo(200) },
+  // In the library under an IMDb id: matched by title, with recent play.
+  { appid: 367520, name: "Hollow Knight™", playtime_forever: 1200, playtime_2weeks: 60, rtime_last_played: daysAgo(3) },
+];
 const writes = [];
 function json(res, data, code = 200) {
   res.writeHead(code, {
@@ -143,6 +203,10 @@ function matches(row, params) {
       return false;
     if (filter.startsWith("neq.") && String(row[key]) === filter.slice(4))
       return false;
+    if (filter === "is.null" && row[key] != null) return false;
+    if (filter.startsWith("gte.") && !(String(row[key]) >= filter.slice(4))) return false;
+    if (filter.startsWith("lte.") && !(String(row[key]) <= filter.slice(4))) return false;
+    if (filter.startsWith("lt.") && !(row[key] != null && String(row[key]) < filter.slice(3))) return false;
     if (
       filter.startsWith("in.(") &&
       !filter.slice(4, -1).split(",").includes(String(row[key]))
@@ -150,6 +214,16 @@ function matches(row, params) {
       return false;
   }
   return true;
+}
+/** The two shapes the app sends as `or`: "(a.eq.1,b.eq.1)" and "(and(a.eq.1,b.eq.2),and(…))". */
+function matchesEither(row, or) {
+  if (!or) return true;
+  const all = (list) => list.split(",").every((part) => {
+    const [, key, value] = /^(\w+)\.eq\.(.*)$/.exec(part) ?? [];
+    return !key || String(row[key]) === value;
+  });
+  const pairs = [...or.matchAll(/and\(([^)]*)\)/g)].map((m) => m[1]);
+  return (pairs.length ? pairs : or.slice(1, -1).split(",")).some(all);
 }
 http
   .createServer(async (req, res) => {
@@ -159,10 +233,188 @@ http
       failNext = true;
       return json(res, { ready: true });
     }
-    if (url.pathname === "/__review/state") return json(res, { items, writes });
+    if (url.pathname === "/__review/state") return json(res, { items, writes, diaryEntries, episodeRatings, goals, steamLinks, steamPlaytime });
+    // Steam Web API stand-in (the app's server calls it with STEAM_API_BASE).
+    if (url.pathname === "/steam-api/ISteamUser/ResolveVanityURL/v0001/") {
+      return json(res, { response: url.searchParams.get("vanityurl") === "reviewer" ? { steamid: "76561197960287930", success: 1 } : { success: 42 } });
+    }
+    if (url.pathname === "/steam-api/IPlayerService/GetOwnedGames/v0001/") {
+      return json(res, { response: steamPrivate ? {} : { game_count: steamGames.length, games: steamGames } });
+    }
+    if (url.pathname === "/steam-api/ISteamUser/GetPlayerSummaries/v0002/") {
+      return json(res, { response: { players: [{ steamid: url.searchParams.get("steamids"), personaname: "Review Player" }] } });
+    }
+    if (url.pathname === "/anilist" && req.method === "POST") {
+      const { variables } = await body(req);
+      if (variables?.name !== "reviewer")
+        return json(res, { data: { MediaListCollection: null }, errors: [{ message: "User not found", status: 404 }] }, 404);
+      const media = (id, idMal, english, romaji, episodes, seasonYear) => ({ id, idMal, title: { english, romaji }, coverImage: { large: null }, episodes, seasonYear });
+      const none = { year: null, month: null, day: null };
+      return json(res, { data: { MediaListCollection: { lists: [
+        { entries: [
+          { status: "CURRENT", progress: 5, score: 0, startedAt: { year: 2026, month: 11, day: 2 }, completedAt: none, media: media(171018, 57334, "Dan Da Dan", "Dandadan", 12, 2024) },
+          { status: "CURRENT", progress: 500, score: 0, startedAt: none, completedAt: none, media: media(21, 21, "One Piece", "ONE PIECE", null, 1999) },
+        ] },
+        { entries: [
+          { status: "COMPLETED", progress: 12, score: 9, startedAt: { year: 2024, month: 12, day: 1 }, completedAt: { year: 2024, month: 12, day: 31 }, media: media(130003, 47917, "Bocchi the Rock!", "Bocchi the Rock!", 12, 2022) },
+        ] },
+        { entries: [
+          { status: "PLANNING", progress: 0, score: 0, startedAt: none, completedAt: none, media: media(999001, null, null, "AniList Only Short", 1, 2025) },
+        ] },
+      ] } } });
+    }
+    if (url.pathname === "/__review/steam-play" && req.method === "POST") {
+      const { appid, minutes } = await body(req);
+      const game = steamGames.find((g) => String(g.appid) === String(appid));
+      game.playtime_forever += minutes;
+      // Steam counts in whole seconds: round up, and never repeat one, so a quick run keeps its order.
+      const newest = Math.max(...steamGames.map((g) => g.rtime_last_played ?? 0));
+      game.rtime_last_played = Math.max(Math.ceil(Date.now() / 1000), newest + 1);
+      return json(res, game);
+    }
+    if (url.pathname === "/__review/steam-idle" && req.method === "POST") {
+      // Last played on Steam, and last touched in Backlog, `days` ago.
+      const { appid, itemId, days } = await body(req);
+      steamGames.find((g) => String(g.appid) === String(appid)).rtime_last_played = daysAgo(days);
+      items.find((i) => i.id === itemId).updated_at = new Date(Date.now() - days * 86400_000).toISOString();
+      return json(res, { ok: true });
+    }
+    if (url.pathname === "/__review/steam-private" && req.method === "POST") {
+      steamPrivate = Boolean((await body(req)).private);
+      return json(res, { steamPrivate });
+    }
+    if (url.pathname === "/__review/steam-rewind" && req.method === "POST") {
+      // As if the last sync was four hours ago, so the app syncs again.
+      for (const link of steamLinks) link.last_synced_at = new Date(Date.now() - 4 * 3600_000).toISOString();
+      return json(res, { ok: true });
+    }
+    if (url.pathname === "/rest/v1/steam_links" || url.pathname === "/rest/v1/steam_playtime") {
+      const isLinks = url.pathname.endsWith("steam_links");
+      const table = isLinks ? steamLinks : steamPlaytime;
+      const key = (r) => isLinks ? r.user_id : `${r.user_id}:${r.appid}`;
+      const matched = table.filter((row) => matches(row, url.searchParams));
+      if (req.method === "POST") {
+        const input = await body(req);
+        for (const row of Array.isArray(input) ? input : [input]) {
+          const next = { ...(isLinks ? { pause_after_days: 30 } : { dismissed: false }), ...row, user_id: user.id };
+          const at = table.findIndex((r) => key(r) === key(next));
+          if (at >= 0) table[at] = { ...table[at], ...next };
+          else table.push(next);
+        }
+        writes.push({ method: "UPSERT", table: isLinks ? "steam_links" : "steam_playtime" });
+        return json(res, null, 201);
+      }
+      if (req.method === "PATCH") {
+        const patch = await body(req);
+        for (const row of matched) Object.assign(row, patch);
+        return json(res, null, 204);
+      }
+      if (req.method === "DELETE") {
+        if (isLinks) steamLinks = steamLinks.filter((r) => !matched.includes(r));
+        else steamPlaytime = steamPlaytime.filter((r) => !matched.includes(r));
+        return json(res, null, 204);
+      }
+      let rows = matched;
+      if (url.searchParams.get("order")?.startsWith("last_played.desc")) rows = [...rows].sort((a, b) => String(b.last_played).localeCompare(String(a.last_played)));
+      return json(res, rows);
+    }
+    if (url.pathname === "/__review/seed-year" && req.method === "POST") {
+      // A year with enough in it for Year in Backlog: finishes across months
+      // and types, a few game sessions and some episode nights.
+      // Last year, so specs that log things today can't change its numbers.
+      const year = new Date().getUTCFullYear() - 1;
+      const day = (m, d) => `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const finish = (id, m, d, extra) => Object.assign(items.find((i) => i.id === id), { status: "completed", completed_at: `${day(m, d)}T20:00:00+00:00`, ...extra });
+      finish("game-4", 1, 14, { genres: ["Adventure", "Mystery"] });
+      finish("game-1", 3, 2, { rating: 4, genres: ["Adventure"] });
+      const extra = [
+        ["year-film-1", "movie", "Night Train", 3, 9, 5, ["Drama"]],
+        ["year-film-2", "movie", "Paper Moons", 3, 21, 3.5, ["Drama", "Comedy"]],
+        ["year-anime-1", "anime", "Signal Bloom", 6, 30, 4.5, ["Mystery"]],
+      ];
+      for (const [id, media_type, title, m, d, rating, genres] of extra) {
+        if (!items.some((i) => i.id === id)) items.push({ ...base, id, external_id: id, media_type, title, status: "completed", rating, genres, cover_url: null, completed_at: `${day(m, d)}T20:00:00+00:00` });
+      }
+      for (const [i, [m, d, minutes]] of [[1, 10, 90], [1, 14, 120], [3, 2, 60]].entries()) {
+        diaryEntries.push({ id: `seed-entry-${i}`, item_id: "game-1", user_id: user.id, logged_on: day(m, d), minutes, rating: null, note: null, is_rewatch: false, finished: false, created_at: `${day(m, d)}T21:00:00Z` });
+      }
+      for (const [i, [m, d, n]] of [[1, 14, 3], [2, 2, 2]].entries()) {
+        watchSessions.push({ id: `seed-session-${i}`, item_id: "anime-1", user_id: user.id, watched_on: day(m, d), episodes: Array.from({ length: n }, (_, e) => ({ season: 1, episode: e + 1 })), is_rewatch: false, created_at: `${day(m, d)}T22:00:00Z` });
+      }
+      if (!goals.some((g) => g.year === year)) goals.push({ user_id: user.id, year, scope: "all", target: 12, updated_at: `${year}-01-01T00:00:00Z` });
+      return json(res, { year });
+    }
+    if (url.pathname === "/rest/v1/goals") {
+      if (req.method === "POST") {
+        const input = await body(req);
+        if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
+        for (const row of Array.isArray(input) ? input : [input]) {
+          const same = (g) => g.year === row.year && g.scope === row.scope;
+          goals = [...goals.filter((g) => !same(g)), { ...row, user_id: user.id }];
+        }
+        writes.push({ method: "UPSERT", table: "goals", input });
+        return json(res, null, 201);
+      }
+      const matched = goals.filter((row) => matches(row, url.searchParams));
+      if (req.method === "DELETE") {
+        goals = goals.filter((row) => !matched.includes(row));
+        writes.push({ method: "DELETE", table: "goals", scopes: matched.map((g) => g.scope) });
+        return json(res, null, 204);
+      }
+      return json(res, matched);
+    }
     if (url.pathname === "/rest/v1/episode_watch_sessions") {
       const rows = watchSessions.filter((row) => matches(row, url.searchParams)).sort((a, b) => b.created_at.localeCompare(a.created_at));
       return json(res, rows.slice(0, Number(url.searchParams.get("limit") ?? 20)));
+    }
+    if (url.pathname === "/rest/v1/diary_entries") {
+      const matched = diaryEntries.filter((row) => matches(row, url.searchParams));
+      if (req.method === "DELETE") {
+        diaryEntries = diaryEntries.filter((row) => !matched.includes(row));
+        writes.push({ method: "DELETE", table: "diary_entries", ids: matched.map((row) => row.id) });
+        return json(res, null, 204);
+      }
+      return json(res, matched.sort((a, b) => b.logged_on.localeCompare(a.logged_on)));
+    }
+    if (url.pathname === "/rest/v1/episode_ratings") {
+      if (req.method === "POST") {
+        const input = await body(req);
+        if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
+        for (const row of Array.isArray(input) ? input : [input]) {
+          const same = (r) => r.item_id === row.item_id && r.kind === row.kind && r.key === row.key;
+          episodeRatings = [...episodeRatings.filter((r) => !same(r)), { ...row, user_id: user.id }];
+        }
+        writes.push({ method: "UPSERT", table: "episode_ratings", input });
+        return json(res, null, 201);
+      }
+      const matched = episodeRatings.filter((row) => matches(row, url.searchParams));
+      if (req.method === "DELETE") {
+        episodeRatings = episodeRatings.filter((row) => !matched.includes(row));
+        writes.push({ method: "DELETE", table: "episode_ratings" });
+        return json(res, null, 204);
+      }
+      return json(res, matched);
+    }
+    if (url.pathname === "/rest/v1/rpc/log_diary_entry") {
+      const input = await body(req);
+      if (failNext) { failNext = false; return json(res, { message: "Simulated save failure", code: "REVIEW" }, 503); }
+      const item = items.find((row) => row.id === input.p_item_id);
+      if (!item) return json(res, { message: "Title unavailable." }, 400);
+      if (diaryEntries.some((row) => row.id === input.p_request_id)) return json(res, item);
+      const rewatch = Boolean(input.p_rewatch), finished = Boolean(input.p_finished);
+      diaryEntries.push({ id: input.p_request_id, item_id: item.id, user_id: user.id, logged_on: input.p_logged_on,
+        minutes: input.p_minutes ?? null, rating: input.p_rating ?? null, note: input.p_note?.trim() || null,
+        is_rewatch: rewatch, finished, created_at: new Date().toISOString() });
+      if (input.p_minutes && item.media_type === "game") item.hours_played = Math.round(((item.hours_played ?? 0) + input.p_minutes / 60) * 10) / 10;
+      if (finished && !rewatch) {
+        if (item.status !== "completed") item.completed_at = `${input.p_logged_on}T12:00:00+00:00`;
+        item.status = "completed";
+      } else if (item.status === "backlog" && !rewatch) item.status = "in_progress";
+      if (!rewatch) item.started_at ??= input.p_logged_on;
+      if (input.p_rating != null) item.rating = input.p_rating;
+      item.updated_at = new Date().toISOString();
+      writes.push({ method: "RPC", input });
+      return json(res, item);
     }
     if (url.pathname === "/rest/v1/rpc/log_episode_watch" || url.pathname === "/rest/v1/rpc/undo_episode_watch") {
       const input = await body(req);
@@ -202,6 +454,15 @@ http
       });
     }
     if (url.pathname === "/auth/v1/user") return json(res, user);
+    const table = tables[url.pathname.replace("/rest/v1/", "")];
+    if (table) {
+      const rows = table.filter((row) => matches(row, url.searchParams) && matchesEither(row, url.searchParams.get("or")));
+      if (req.method === "PATCH") {
+        const patch = await body(req);
+        for (const row of rows) Object.assign(row, patch);
+      }
+      return json(res, req.headers.accept?.includes("object") ? (rows[0] ?? null) : rows);
+    }
     if (url.pathname === "/rest/v1/profiles")
       return json(
         res,
@@ -229,7 +490,7 @@ http
       }
       if (req.method === "POST") {
         const rows = await body(req);
-        items.push(...(Array.isArray(rows) ? rows : [rows]));
+        items.push(...(Array.isArray(rows) ? rows : [rows]).map((row) => ({ ...base, id: row.id ?? `added-${items.length}`, ...row })));
         writes.push({ method: "POST", rows });
         return json(res, rows, 201);
       }
@@ -238,6 +499,8 @@ http
         return json(res, []);
       }
       let data = matched;
+      const newest = url.searchParams.get("order")?.match(/^(created_at|updated_at)\.desc/)?.[1];
+      if (newest) data = [...data].sort((a, b) => Date.parse(b[newest]) - Date.parse(a[newest]));
       if (url.searchParams.has("or"))
         data = data.filter((i) => i.review || i.current_thoughts);
       if (url.searchParams.has("limit"))
@@ -252,8 +515,23 @@ http
   .listen(3101, "127.0.0.1", () =>
     console.log("Review data: http://127.0.0.1:3101"),
   );
+// Offline search answers for the CSV importer spec; anything else goes upstream.
+const searchFixtures = {
+  "series:Severance": { externalId: "95396", title: "Severance", year: 2022 },
+  "series:Nowhere Show": { externalId: "nope", title: "Something Else", year: 1990 },
+  "movie:Dune": { externalId: "438631", title: "Dune", year: 2021 },
+  "series:Dune": { externalId: "90228", title: "Dune: Prophecy", year: 2024 },
+  "movie:Severance": { externalId: "29426", title: "Severance", year: 2006 },
+};
 const proxy = http
   .createServer((req, res) => {
+    if (sample) {
+      const url = new URL(req.url, "http://proxy");
+      const art = sample.posterFor(url.pathname.match(/^\/sample-posters\/([a-z0-9-]+)\.svg$/)?.[1]);
+      if (art) { res.writeHead(200, { "Content-Type": "image/svg+xml" }); return res.end(art); }
+      const answer = sample.sampleApi(url.pathname, url.searchParams);
+      if (answer) return json(res, answer);
+    }
     if (req.url.startsWith("/api/episodes/catalogue")) return json(res, {
       episodes: Array.from({ length: 8 }, (_, i) => ({ ordinal: i + 1, season: i < 4 ? 1 : 2, number: i % 4 + 1, title: `Chapter ${i + 1}` })),
     });
@@ -282,6 +560,11 @@ const proxy = http
         result: { year: 2024, genres: ["Adventure"], meta: {} },
       });
     if (req.url.startsWith("/api/trending")) return json(res, { results: [] });
+    if (req.url.startsWith("/api/search?")) {
+      const q = new URL(req.url, "http://proxy").searchParams;
+      const hit = searchFixtures[`${q.get("type")}:${q.get("q")}`];
+      if (hit) return json(res, { results: [{ coverUrl: null, genres: ["Drama"], meta: {}, ...hit }] });
+    }
     const upstream = http.request(
       {
         hostname: "127.0.0.1",

@@ -11,16 +11,17 @@ import { SECTIONS, SECTION_BY_MEDIA, SECTION_SLUGS, statusLabelFor, type Section
 import type { BacklogItem, SearchResult } from "@/lib/types";
 import { Modal } from "./Modal";
 import { CoverImage } from "./CoverImage";
+import { ResultRow, ResultRowsLoading, SearchSheetBar } from "./SearchSheet";
+import { ListGroup, ListRow } from "./ui/List";
+import { useIsDesktop } from "./ui/PageHeader";
 import {
+  BookIcon,
+  CalendarIcon,
   ChatIcon,
-  CheckIcon,
   FilmIcon,
   GamepadIcon,
-  PlusIcon,
-  SearchIcon,
   SharedIcon,
   SparklesIcon,
-  SpinnerIcon,
   TvIcon,
   UsersIcon,
 } from "./icons";
@@ -33,6 +34,8 @@ const SECTION_ICON: Record<SectionSlug, (p: { className?: string }) => React.Rea
 };
 
 const NAV_ITEMS = [
+  { href: "/calendar", label: "Release calendar", icon: CalendarIcon },
+  { href: "/diary", label: "Diary", icon: BookIcon },
   { href: "/friends", label: "Friends", icon: UsersIcon },
   { href: "/messages", label: "Messages", icon: ChatIcon },
   { href: "/shared", label: "Shared backlog", icon: SharedIcon },
@@ -49,6 +52,7 @@ export function CommandPalette() {
   const userId = session?.user?.id ?? null;
   const router = useRouter();
   const online = useOnline();
+  const desktop = useIsDesktop();
   const [library, setLibrary] = useState<{ userId: string; items: BacklogItem[] } | null>(null);
   const [libraryFailed, setLibraryFailed] = useState(false);
 
@@ -145,137 +149,99 @@ export function CommandPalette() {
   const showNav = query.trim().length < 2;
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)}>
-      <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-        <SearchIcon className="h-5 w-5 shrink-0 text-muted" />
-        <input
-          autoFocus
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search your library or find something new…"
-          aria-label="Quick search"
-          className="w-full bg-transparent text-lg text-ink placeholder:text-muted"
-        />
-        {searching && <SpinnerIcon className="h-4 w-4 shrink-0 animate-spin text-muted" />}
-        <kbd className="hidden shrink-0 rounded-md border border-line px-1.5 py-0.5 text-caption2 text-muted sm:block">
-          Esc
-        </kbd>
-      </div>
+    <Modal open={open} onClose={() => setOpen(false)} wide sheet>
+      <SearchSheetBar
+        name="Search"
+        onClose={() => setOpen(false)}
+        showClose={!desktop}
+        searching={searching}
+        fieldClassName="lg:min-h-11 lg:bg-transparent lg:text-[1.0625rem] lg:focus-within:shadow-none"
+        trailing={
+          <kbd className="hidden shrink-0 pr-2 font-sans text-xs tracking-normal text-muted lg:block">Esc</kbd>
+        }
+        autoFocus
+        value={query}
+        onValueChange={setQuery}
+        placeholder="Search your library or find something new…"
+        aria-label="Quick search"
+      />
 
-      <div className="max-h-[55vh] overflow-y-auto p-2">
-        {!showNav && (
-          <section aria-label="Your library">
-            <h3 className="px-3 py-2 text-footnote font-semibold text-muted">Your library</h3>
-            {ownHits.map((item) => (
-              <button key={item.id} type="button"
-                onClick={() => go(`/${SECTION_BY_MEDIA[item.media_type].slug}?item=${item.id}`)}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-ivory">
-                <div className="relative h-12 w-8 shrink-0 overflow-hidden rounded-md bg-ivory">
-                  <CoverImage src={item.cover_url} title={item.title} sizes="32px" />
-                </div>
-                <span className="min-w-0"><span className="block truncate text-subhead font-medium text-ink">{item.title}</span>
-                  <span className="block text-footnote text-muted">{SECTION_BY_MEDIA[item.media_type].label} · {statusLabelFor(item.status, item.media_type)}</span>
-                </span>
-              </button>
-            ))}
-            {ownHits.length === 0 && <p className="px-3 py-2 text-footnote text-muted">{libraryFailed ? "Library unavailable. Open a section online to save it on this device." : library?.userId !== userId ? "Loading saved library…" : "No matching saved titles."}</p>}
-          </section>
-        )}
-        {!showNav && online && <h3 className="px-3 py-2 text-footnote font-semibold text-muted">Discover and add</h3>}
-        {!showNav && !online && <p className="px-3 py-3 text-footnote text-muted">Search saved titles offline. Connect to discover new ones.</p>}
-        {showNav && (
-          <ul className="divide-y divide-line/70">
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
-              <li key={href}>
-                <button
-                  type="button"
-                  onClick={() => go(href)}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-ivory"
-                >
-                  <Icon className="h-4 w-4 text-muted" />
-                  {label}
-                </button>
-              </li>
-            ))}
-            {SECTION_SLUGS.map((slug) => {
-              const Icon = SECTION_ICON[slug];
-              return (
-                <li key={slug}>
-                  <button
-                    type="button"
-                    onClick={() => go(`/${slug}`)}
-                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-ivory"
-                  >
-                    <Icon className="h-4 w-4 text-muted" />
-                    Go to {SECTIONS[slug].label}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+      <div className="space-y-6 px-4 pb-6 pt-1 lg:pt-4 lg:shadow-[inset_0_0.5px_0_var(--separator)]">
+        {showNav ? (
+          <>
+            <ListGroup>
+              {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+                <ListRow key={href} icon={<Icon />} title={label} opens={!desktop} onClick={() => go(href)} />
+              ))}
+            </ListGroup>
+            <ListGroup>
+              {SECTION_SLUGS.map((slug) => (
+                <ListRow
+                  key={slug}
+                  icon={SECTION_ICON[slug]({})}
+                  title={`Go to ${SECTIONS[slug].label}`}
+                  opens={!desktop}
+                  onClick={() => go(`/${slug}`)}
+                />
+              ))}
+            </ListGroup>
+          </>
+        ) : (
+          <>
+            {ownHits.length > 0 ? (
+              <ListGroup label="Your library" heading="Your library">
+                {ownHits.map((item) => (
+                  <ListRow
+                    key={item.id}
+                    onClick={() => go(`/${SECTION_BY_MEDIA[item.media_type].slug}?item=${item.id}`)}
+                    poster={<CoverImage src={item.cover_url} title={item.title} sizes="40px" />}
+                    title={item.title}
+                    detail={`${SECTION_BY_MEDIA[item.media_type].label} · ${statusLabelFor(item.status, item.media_type)}`}
+                    opens={!desktop}
+                  />
+                ))}
+              </ListGroup>
+            ) : (
+              <section aria-label="Your library" className="type-footnote px-4">
+                <h3 className="font-semibold">Your library</h3>
+                <p className="mt-1">{libraryFailed ? "Library unavailable. Open a section online to save it on this device." : library?.userId !== userId ? "Loading saved library…" : "No matching saved titles."}</p>
+              </section>
+            )}
 
-        {!showNav && online && hits == null && !searching && (
-          <p className="px-6 py-10 text-center text-sm leading-relaxed text-muted">
-            Keep typing to search games, movies, series and anime at once.
-          </p>
-        )}
-
-        {!showNav && online && hits && hits.length === 0 && !searching && (
-          <p className="px-6 py-10 text-center text-sm leading-relaxed text-muted">
-            No results found.
-          </p>
-        )}
-
-        {!showNav && online && hits && hits.length > 0 && (
-          <ul className="divide-y divide-line/70">
-            {hits.map((hit) => {
-              const key = `${hit.slug}:${hit.result.externalId}`;
-              const isAdded = added.has(key) || (library?.userId === userId && library.items.some((item) => item.media_type === SECTIONS[hit.slug].mediaType && item.external_id === hit.result.externalId));
-              const adding = addingId === key;
-              const Icon = SECTION_ICON[hit.slug];
-              return (
-                <li
-                  key={`${hit.slug}:${hit.result.externalId}`}
-                  className="flex items-center gap-3.5 px-3 py-2.5"
-                >
-                  <div className="relative h-16 w-11 shrink-0 overflow-hidden rounded-md bg-ivory">
-                    <CoverImage src={hit.result.coverUrl} title={hit.result.title} sizes="44px" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-subhead font-medium text-ink">{hit.result.title}</p>
-                    <p className="flex items-center gap-1 truncate text-xs text-muted">
-                      <Icon className="h-3 w-3" />
-                      {SECTIONS[hit.slug].label}
-                      {hit.result.year ? ` · ${hit.result.year}` : ""}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleAdd(hit)}
-                    disabled={isAdded || adding}
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
-                      isAdded
-                        ? "bg-sage-soft text-sage"
-                        : "border border-line text-ink hover:border-line-strong hover:bg-ivory"
-                    }`}
-                  >
-                    {isAdded ? (
-                      <>
-                        <CheckIcon className="h-3.5 w-3.5" /> Added
-                      </>
-                    ) : adding ? (
-                      <SpinnerIcon className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <>
-                        <PlusIcon className="h-3.5 w-3.5" /> Add
-                      </>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+            {!online ? (
+              <p className="type-footnote px-4">Search saved titles offline. Connect to discover new ones.</p>
+            ) : hits && hits.length > 0 ? (
+              <ListGroup as="ul" heading="Discover and add">
+                {hits.map((hit) => {
+                  const key = `${hit.slug}:${hit.result.externalId}`;
+                  return (
+                    <ResultRow
+                      key={key}
+                      coverUrl={hit.result.coverUrl}
+                      title={hit.result.title}
+                      detail={`${SECTIONS[hit.slug].label}${hit.result.year ? ` · ${hit.result.year}` : ""}`}
+                      added={added.has(key) || (library?.userId === userId && library.items.some((item) => item.media_type === SECTIONS[hit.slug].mediaType && item.external_id === hit.result.externalId))}
+                      adding={addingId === key}
+                      onAdd={() => handleAdd(hit)}
+                    />
+                  );
+                })}
+              </ListGroup>
+            ) : (
+              <section aria-label="Discover and add">
+                <h3 className="type-footnote px-4 pb-2 font-semibold">Discover and add</h3>
+                {searching ? (
+                  <ResultRowsLoading />
+                ) : (
+                  <p className="type-footnote px-4">
+                    {hits == null
+                      ? "Keep typing to search games, movies, series and anime at once."
+                      : "No results found."}
+                  </p>
+                )}
+              </section>
+            )}
+          </>
         )}
       </div>
     </Modal>

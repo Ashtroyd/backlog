@@ -6,8 +6,8 @@ import type { Section } from "@/lib/sections";
 import type { AddInput } from "@/lib/backlog-store";
 import type { SearchResult } from "@/lib/types";
 import { Modal } from "./Modal";
-import { CoverImage } from "./CoverImage";
-import { CheckIcon, PlusIcon, SearchIcon, SpinnerIcon } from "./icons";
+import { ResultRow, ResultRowsLoading, SearchSheetBar } from "./SearchSheet";
+import { Notice } from "./ui/Feedback";
 
 /** Search-and-add dialog. Stays open after adding so you can queue up several titles. */
 export function AddModal({
@@ -86,124 +86,65 @@ export function AddModal({
 
   return (
     <Modal open={open} onClose={onClose} sheet>
-      {/* iOS search bar: filled field + Cancel. */}
-      <div className="flex items-center gap-3 border-b border-line px-4 pb-3 pt-6 sm:px-5 sm:pt-4">
-        <div className="flex min-h-11 flex-1 items-center gap-2 rounded-[10px] bg-ivory px-3 focus-within:ring-2 focus-within:ring-accent/25">
-        <SearchIcon className="h-4 w-4 shrink-0 text-muted" />
-        <input
-          autoFocus
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setAddError(null);
-          }}
-          onKeyDown={(e) => {
-            // Enter adds the top result that isn't already in the library.
-            if (e.key === "Enter" && results.length > 0) {
-              const first = results.find(
-                (r) => !existingIds.has(r.externalId) && !added.has(r.externalId),
-              );
-              if (first) handleAdd(first);
-            }
-          }}
-          placeholder={section.searchPlaceholder}
-          aria-label={section.searchPlaceholder}
-          className="w-full bg-transparent text-base text-ink outline-none placeholder:text-muted"
-        />
-        {searching && (
-          <SpinnerIcon className="h-4 w-4 shrink-0 animate-spin text-muted" />
-        )}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-11 shrink-0 text-subhead text-accent"
-        >
-          Done
-        </button>
-      </div>
+      <SearchSheetBar
+        name={`Add ${section.singular}`}
+        onClose={onClose}
+        closeLabel="Done"
+        searching={searching}
+        autoFocus
+        value={query}
+        onValueChange={(v) => {
+          setQuery(v);
+          setAddError(null);
+        }}
+        onKeyDown={(e) => {
+          // Enter adds the top result that isn't already in the library.
+          if (e.key === "Enter" && results.length > 0) {
+            const first = results.find(
+              (r) => !existingIds.has(r.externalId) && !added.has(r.externalId),
+            );
+            if (first) handleAdd(first);
+          }
+        }}
+        placeholder={section.searchPlaceholder}
+        aria-label={section.searchPlaceholder}
+      />
 
-      <div className="overflow-y-auto p-2 sm:max-h-[55vh]">
+      <div className="px-4 pb-6 pt-1">
         {notice && (
-          <div className="m-2 rounded-xl bg-accent-soft px-4 py-3 text-sm leading-relaxed text-accent-hover">
+          <Notice kind="error" className="mb-3">
             {notice}
-          </div>
+          </Notice>
         )}
-
-        {!notice && results.length === 0 && searching && (
-          <ul className="divide-y divide-line/70">
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="flex animate-pulse items-center gap-3.5 px-3 py-2.5" style={{ animationDelay: `${i * 100}ms` }}>
-                <div className="h-16 w-11 shrink-0 rounded-md bg-ivory" />
-                <div className="min-w-0 flex-1">
-                  <div className="h-3.5 w-2/3 rounded bg-ivory" />
-                  <div className="mt-2 h-3 w-1/3 rounded bg-ivory" />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        {!notice && results.length === 0 && searching && <ResultRowsLoading />}
         {!notice && results.length === 0 && !searching && (
-          <p className="px-6 py-10 text-center text-sm leading-relaxed text-muted">
+          <p className="type-secondary text-pretty px-4 py-10 text-center">
             {query.trim().length < 2
               ? `Start typing — results come from ${section.source} with covers and details filled in. Press Enter to add the top match.`
               : "No results found."}
           </p>
         )}
-
-        <ul className="divide-y divide-line/70">
-          {results.map((r) => {
-            const inLibrary =
-              existingIds.has(r.externalId) || added.has(r.externalId);
-            const adding = addingId === r.externalId;
-            return (
-              <li
+        {results.length > 0 && (
+          <ul className="list-group">
+            {results.map((r) => (
+              <ResultRow
                 key={r.externalId}
-                className="flex items-center gap-3.5 px-3 py-2.5"
-              >
-                <div className="relative h-16 w-11 shrink-0 overflow-hidden rounded-md bg-ivory">
-                  <CoverImage src={r.coverUrl} title={r.title} sizes="44px" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-subhead font-medium text-ink">
-                    {r.title}
-                  </p>
-                  <p className="truncate text-xs text-muted">
-                    {[
-                      r.year,
-                      r.genres.join(", "),
-                      r.meta.metacritic ? `Metacritic ${r.meta.metacritic}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleAdd(r)}
-                  disabled={inLibrary || adding}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
-                    inLibrary
-                      ? "bg-sage-soft text-sage"
-                      : "border border-line text-ink hover:border-line-strong hover:bg-ivory"
-                  }`}
-                >
-                  {inLibrary ? (
-                    <>
-                      <CheckIcon className="h-3.5 w-3.5" /> Added
-                    </>
-                  ) : adding ? (
-                    <SpinnerIcon className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <>
-                      <PlusIcon className="h-3.5 w-3.5" /> Add
-                    </>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                coverUrl={r.coverUrl}
+                title={r.title}
+                detail={[
+                  r.year,
+                  r.genres.join(", "),
+                  r.meta.metacritic ? `Metacritic ${r.meta.metacritic}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                added={existingIds.has(r.externalId) || added.has(r.externalId)}
+                adding={addingId === r.externalId}
+                onAdd={() => handleAdd(r)}
+              />
+            ))}
+          </ul>
+        )}
       </div>
     </Modal>
   );

@@ -100,9 +100,16 @@ async function kitsuEpisodes(id: string, fetcher: Fetcher): Promise<EpisodeAvail
 export async function fetchEpisodeAvailability(type: "anime" | "series", id: string, fetcher: Fetcher = fetch): Promise<SourceResult> {
   if (type === "series") {
     try {
-      const rows = await json<{ airstamp?: string | null }[]>(`https://api.tvmaze.com/shows/${id}/episodes`, AbortSignal.timeout(8000), fetcher);
+      // One request: the show (for its status) with its episodes embedded.
+      const show = await json<{ status?: unknown; _embedded?: { episodes?: { airstamp?: string | null }[] } }>(
+        `https://api.tvmaze.com/shows/${id}?embed=episodes`, AbortSignal.timeout(8000), fetcher);
+      const rows = show?._embedded?.episodes;
       if (!Array.isArray(rows)) throw new EpisodeSourceError("invalid_payload");
-      return { availability: datedAvailability(rows.map((row) => ({ airedAt: row.airstamp ?? null }))), source: "tvmaze" };
+      const availability = datedAvailability(rows.map((row) => ({ airedAt: row.airstamp ?? null })));
+      return {
+        availability: availability && typeof show.status === "string" ? { ...availability, ended: show.status === "Ended" } : availability,
+        source: "tvmaze",
+      };
     } catch (error) { logFailure("tvmaze", error); throw error; }
   }
   let primaryFailed = false;

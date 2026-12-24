@@ -29,8 +29,13 @@ Auth) for cross-device sync. Deploys to Vercel.
 - **Top Picks** — a monthly, manually-curated highlight reel per section.
 - **Monthly recap** — recorded completions, current favourites and scores,
   with a downloadable PNG card that excludes private titles and notes.
-  Find it on Up Next or in Account. Months use UTC completion dates, not
-  inferred playtime; editing the library may change a recap.
+  Find it on Up Next or in Account. Months use UTC completion dates; editing
+  the library may change a recap.
+- **Time played in recaps** — the monthly recap and Year in Backlog list your
+  most played games from diary sessions, including those synced from Steam.
+  Steam shares only all-time hours and a last-played date, so play from before
+  it was linked is listed separately with all-time hours and never added to a
+  month's total.
 - **Trending** — what's currently popular per section, from the same free
   sources used for search.
 - **Command palette** — `Cmd`/`Ctrl`+`K` to jump anywhere or add a title fast.
@@ -53,9 +58,28 @@ NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ…
 ```
 
-On a fresh Supabase project, run
-[`supabase/migrations/0001_items.sql`](supabase/migrations/0001_items.sql) once
-in the SQL Editor to create the table.
+### Database
+
+The schema lives in [`supabase/migrations/`](supabase/migrations/) (21 files,
+applied in filename order). On a fresh Supabase project, apply all of them with
+the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started):
+
+```bash
+npx supabase login
+npx supabase link --project-ref <your-project-ref>
+npx supabase db push
+```
+
+(Without the CLI, run every file in order in the SQL Editor.)
+
+After that, migrations deploy automatically: the **Database migrations**
+workflow (`.github/workflows/migrations.yml`) dry-runs new migrations on pull
+requests and applies them on every push to `main`. It needs three repo secrets:
+`SUPABASE_ACCESS_TOKEN` (a personal access token), `SUPABASE_DB_PASSWORD` and
+`SUPABASE_PROJECT_ID` (the project ref). Add new migrations with
+`npx supabase migration new <name>` and never edit an applied one; make schema
+changes through migration files, not the dashboard, or `db push` will fall out
+of sync.
 
 Search needs no keys at all — it's powered by free, keyless sources, proxied
 through the app's own `/api/search`:
@@ -71,6 +95,25 @@ through the app's own `/api/search`:
 The archive menu in the top-right can still **export a JSON backup** of your
 library or **import** one. Anything saved during the app's earlier
 localStorage era is uploaded to your account automatically on first login.
+
+### Background episode alerts (optional)
+
+The tables come from the push-subscription migration and
+[`20261207120000_episode_push_alerts.sql`](supabase/migrations/20261207120000_episode_push_alerts.sql),
+which are applied with the other migrations. Then set these Vercel environment variables (`npx web-push generate-vapid-keys`
+makes the key pair):
+
+```bash
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=…   # public half, shipped to browsers
+VAPID_PRIVATE_KEY=…              # server only
+VAPID_SUBJECT=mailto:you@example.com
+SUPABASE_SERVICE_ROLE_KEY=…      # server only; the job reads every subscriber's Watching list
+CRON_SECRET=…                    # any long random string; Vercel Cron sends it
+```
+
+`vercel.json` runs `/api/cron/episode-alerts` daily at 17:00 UTC (Hobby plans
+allow one run a day). Without these variables the toggle keeps checking only
+while the app is open.
 
 ## Deploying to Vercel
 
@@ -91,16 +134,29 @@ npm run lint    # eslint
 - **On hold** pauses a game or show without clearing progress; paused titles leave Continue. MyAnimeList imports preserve this status.
 - **Continue** shows episodes or hours played, with a quick +1 episode button. The editor also accepts typed episode counts.
 - **Library organisation** includes grid/list views, bulk status changes, live-service and cleanup filters. Search, filters, sort and view are stored in the URL.
+- **Games you play on Steam move to the top.** With Steam linked, the Games library sorts by "Recently played or added" using Steam's last-played dates; "Recently added" is still in the view menu. Continue on Up Next reorders as soon as a sync finishes.
 - **Import preview** can skip playtests, known utilities and possible same-title duplicates. Steam imports default to Backlog and preserve playtime; choose Playing explicitly when appropriate.
 - **Editing** preserves drafts after failed saves, warns before discarding changes, and groups secondary actions under More actions. Recent reviews have room for an excerpt.
 
-Before deploying these changes, apply `supabase/migrations/20260910084835_add_on_hold_status.sql` to the target database. It only adds the new enum value and does not modify existing library entries.
+This needs `supabase/migrations/20260910084835_add_on_hold_status.sql`, which only adds the new enum value and does not modify existing library entries.
 
 ### Isolated verification
 
 `node --experimental-strip-types --test tests/import-cleanup.unit.mjs` checks import classification and duplicate title matching (Node 22+).
 
 For browser checks without touching live accounts, follow the commands in `tests/support/review-server.mjs`. The fixture backend supports a one-shot simulated save failure at `POST /__review/fail-next` and recorded writes at `GET /__review/state` on port 3101. This is a local test server, not an alternative production backend.
+
+### Release calendar
+
+**Calendar** (`/calendar`) lists what's coming from your library, day by day or
+as a month: new episodes, season premieres and finales, and films and games
+still on your backlog that aren't out yet. Titles with only a rough date ("Q3
+2027") sit in their own list. Episode times are shown in your time zone, and
+the last copy works offline.
+
+Dates come from TVMaze (series), AniList with a Kitsu fallback (anime), Steam
+(PC games) and Wikidata (films and console games), through `/api/releases`. It
+needs no API keys and no database changes.
 
 ### Episode tracking and Watched tonight
 
@@ -120,8 +176,7 @@ JSON backups include dated watch logs. Restoring one brings back the file's
 logs and keeps your current logs for every title the file contains; older
 backups (a plain list of items) still import.
 
-Before deploying, apply
-`supabase/migrations/20261021090539_episode_watches.sql`. It adds an owner-only
+This needs `supabase/migrations/20261021090539_episode_watches.sql`, which adds an owner-only
 history table and two invoker functions for atomic logging and undo; it does not
 rewrite existing progress. No additional API keys are needed.
 

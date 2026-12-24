@@ -1,24 +1,19 @@
 "use client";
 
-import Image from "next/image";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast-bus";
+import { saveWithUndo } from "@/lib/undo";
+import { nextEpisode, undoPatchFor, waitingDetail } from "@/lib/quick-edit";
 import { motion } from "motion/react";
 import { STATUS_ORDER, statusLabel, type Section } from "@/lib/sections";
 import { todayISODate } from "@/lib/format";
+import { nextWatchEpisodes } from "@/lib/watch-history";
 import type { BacklogItem, ItemStatus } from "@/lib/types";
 import type { UpdatePatch } from "@/lib/backlog-store";
+import { CoverImage } from "./CoverImage";
 import { StarRating } from "./StarRating";
 import { PopoverMenu, useMenu, type MenuSections } from "./PopoverMenu";
-import { CheckIcon, HeartIcon, PinIcon, TrashIcon } from "./icons";
-
-export const STATUS_DOT: Record<BacklogItem["status"], string> = {
-  backlog: "bg-line-strong",
-  in_progress: "bg-accent",
-  completed: "bg-sage",
-  dropped: "bg-muted/50",
-  on_hold: "bg-muted",
-};
+import { CheckIcon, EllipsisIcon, HeartIcon, PinIcon, PlayIcon, PlusIcon, TrashIcon } from "./icons";
 
 /** Games tagged live-service show that instead of "Playing" — they have no real "completed" state. */
 function displayStatusLabel(item: BacklogItem, section: Section): string {
@@ -34,10 +29,10 @@ export function releaseBadge(
     item.release_year != null &&
     item.release_year > new Date().getFullYear()
   ) {
-    return { label: "Coming soon", cls: "bg-paper/90 text-accent-hover" };
+    return { label: "Coming soon", cls: "bg-white text-black" };
   }
   if (item.meta?._outNow && item.status === "backlog") {
-    return { label: "Out now", cls: "bg-sage text-white" };
+    return { label: "Out now", cls: "bg-white text-black" };
   }
   return null;
 }
@@ -67,7 +62,7 @@ function contextLine(item: BacklogItem, section: Section): React.ReactNode {
     return displayStatusLabel(item, section);
   }
   if (item.status === "backlog") {
-    return releaseBadge(item)?.label ?? item.release_year ?? "Up next";
+    return waitingDetail(item) ?? releaseBadge(item)?.label ?? "Up next";
   }
   return statusLabel(item.status, section);
 }
@@ -104,6 +99,7 @@ export function ItemCard({
   onUpdate,
   onRemove,
   sharedCover = true,
+  layout = "poster",
 }: {
   item: BacklogItem;
   section: Section;
@@ -118,6 +114,8 @@ export function ItemCard({
   /** Animate this cover into the detail sheet. Off for duplicate copies of a
       title (the pinned shelf) — two live elements can't share one layoutId. */
   sharedCover?: boolean;
+  /** "row" is the small group on the pinned shelf: poster, name and detail. */
+  layout?: "poster" | "row";
 }) {
   const [busy, setBusy] = useState(false);
   const menu = useMenu();
@@ -141,17 +139,60 @@ export function ItemCard({
     }
   }
 
+  /** A menu edit that saves now and offers Undo, instead of asking first. */
+  async function saveUndoable(patch: UpdatePatch, message: string, undo = undoPatchFor(item, patch)) {
+    if (!onUpdate || busy) return;
+    setBusy(true);
+    try {
+      await saveWithUndo({
+        message,
+        save: (p: UpdatePatch) => onUpdate(item.id, p),
+        patch,
+        undo,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** Mirrors DetailModal's convenience: first move out of the backlog defaults the start date to today. */
   function quickSetStatus(next: ItemStatus) {
     const patch: UpdatePatch = { status: next };
     if ((next === "in_progress" || next === "completed") && !item.started_at) {
       patch.started_at = todayISODate();
     }
-    void save(patch);
+    void saveUndoable(patch, `${item.title} · ${displayStatusLabel({ ...item, status: next }, section)}`);
   }
+
+  const upNextEpisode = nextEpisode(item);
 
   const sections: MenuSections = onUpdate
     ? [
+        upNextEpisode != null
+          ? [
+              {
+                label: `Watched Episode ${upNextEpisode}`,
+                icon: <PlusIcon className="h-[18px] w-[18px]" />,
+                onSelect: () => {
+                  // Logged through the watch history like Home's +1, so the
+                  // diary stays right; the request id doubles as the undo key.
+                  const requestId = crypto.randomUUID();
+                  void saveUndoable(
+                    {
+                      watch: {
+                        requestId,
+                        watchedOn: todayISODate(),
+                        rewatch: false,
+                        episodes: nextWatchEpisodes(upNextEpisode - 1, 1, null, item.meta?.episodes ?? null),
+                      },
+                    },
+                    `${item.title} · episode ${upNextEpisode}`,
+                    { undoWatch: requestId },
+                  );
+                },
+              },
+            ]
+          : [],
         STATUS_ORDER.filter((s) => s !== item.status).map((s) => ({
           label: actionLabel(s, section),
           onSelect: () => quickSetStatus(s),
@@ -221,6 +262,58 @@ export function ItemCard({
   const fraction = progressFraction(item);
   const badge = releaseBadge(item);
   const lifted = menu.open && fromTouch;
+  const row = layout === "row";
+
+  const press = {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: cancelPress,
+    onPointerCancel: cancelPress,
+    onPointerLeave: cancelPress,
+  };
+  const openButton = (
+    <button
+      type="button"
+      onClick={() => {
+        if (suppressClick.current) {
+          suppressClick.current = false;
+          return;
+        }
+        onClick();
+      }}
+      aria-label={`Open ${item.title}`}
+      className={`absolute inset-0 z-10 cursor-pointer ${row ? "rounded-group" : "rounded-poster"}`}
+    />
+  );
+  const moreButton = onUpdate && (
+    <button
+      type="button"
+      aria-label={`More actions for ${item.title}`}
+      aria-haspopup="menu"
+      onClick={(e) => {
+        setFromTouch(false);
+        menu.openFrom(e.currentTarget, "right");
+      }}
+      className={`absolute z-20 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full opacity-0 transition-opacity after:absolute after:-inset-2 focus-visible:opacity-100 group-hover:opacity-100 ${
+        row ? "right-2 top-1/2 -mt-3.5 bg-fill-strong text-ink" : "right-1.5 top-1.5 bg-black/65 text-white"
+      } ${menu.open ? "opacity-100" : ""} [@media(hover:none)]:hidden`}
+    >
+      <EllipsisIcon aria-hidden className="h-4 w-4" />
+    </button>
+  );
+  const cover = (
+    <motion.div
+      layoutId={sharedCover ? `cover-${item.id}` : undefined}
+      // No tint of its own under a letter tile, which has one.
+      className={`absolute inset-0 ${item.cover_url ? "bg-fill" : ""}`}
+    >
+      <CoverImage
+        src={item.cover_url}
+        title={item.title}
+        sizes={row ? "44px" : "(max-width: 640px) 33vw, (max-width: 1024px) 22vw, 180px"}
+      />
+    </motion.div>
+  );
 
   return (
     <motion.div
@@ -237,117 +330,93 @@ export function ItemCard({
         menu.openAt(e.clientX, e.clientY);
       }}
     >
-      <div
-        ref={coverRef}
-        className="relative aspect-[2/3] select-none overflow-hidden rounded-lg bg-ivory shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.06)] transition-shadow duration-300 [-webkit-touch-callout:none] group-hover:shadow-[0_10px_28px_rgba(0,0,0,0.18)]"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={cancelPress}
-        onPointerCancel={cancelPress}
-        onPointerLeave={cancelPress}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            if (suppressClick.current) {
-              suppressClick.current = false;
-              return;
-            }
-            onClick();
-          }}
-          aria-label={`Open ${item.title}`}
-          className="absolute inset-0 z-10 rounded-lg focus-visible:outline-offset-4"
-        />
-        <motion.div
-          layoutId={sharedCover ? `cover-${item.id}` : undefined}
-          className="absolute inset-0"
+      {row ? (
+        <div
+          ref={coverRef}
+          className="relative flex select-none items-center gap-3 rounded-group bg-group p-2 pr-3 [-webkit-touch-callout:none]"
+          {...press}
         >
-          {item.cover_url ? (
-            <Image
-              src={item.cover_url}
-              alt=""
-              fill
-              draggable={false}
-              sizes="(max-width: 640px) 33vw, (max-width: 1024px) 22vw, 180px"
-              className="object-cover transition-[filter] duration-300 group-hover:brightness-[1.04]"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center font-display text-4xl text-line-strong">
-              {item.title.charAt(0)}
+          {openButton}
+          <span className="relative h-16.5 w-11 shrink-0 overflow-hidden rounded-thumb shadow-poster">
+            {cover}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-subhead font-semibold text-ink">{item.title}</p>
+            <div className="truncate text-footnote tabular-nums text-muted">
+              {contextLine(item, section)}
             </div>
-          )}
-        </motion.div>
-
-        {badge && (
-          <span
-            className={`absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-caption2 font-semibold shadow-sm backdrop-blur ${badge.cls}`}
-          >
-            {badge.label}
-          </span>
-        )}
-
-        {item.is_favorite && (
-          <span
-            aria-label="Favourite"
-            className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition-opacity group-hover:opacity-0"
-          >
-            <HeartIcon className="h-3.5 w-3.5" fill="currentColor" />
-          </span>
-        )}
-
-        {/* Status on the artwork, TV-app style. */}
-        {fraction != null ? (
-          <span
-            aria-label={`${Math.round(fraction * 100)}% watched`}
-            className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-white/35 backdrop-blur"
-          >
-            <span
-              className="block h-full rounded-full bg-white"
-              style={{ width: `${Math.max(fraction * 100, 4)}%` }}
-            />
-          </span>
-        ) : item.status === "in_progress" ? (
-          <span
-            aria-label={displayStatusLabel(item, section)}
-            className="absolute bottom-1.5 right-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-accent shadow"
-          />
-        ) : item.status === "completed" ? (
-          <span
-            aria-label="Completed"
-            className="absolute bottom-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-sage shadow"
-          >
-            <CheckIcon className="h-3 w-3" />
-          </span>
-        ) : null}
-
-        {onUpdate && (
-          <button
-            type="button"
-            aria-label={`More actions for ${item.title}`}
-            aria-haspopup="menu"
-            onClick={(e) => {
-              setFromTouch(false);
-              menu.openFrom(e.currentTarget, "right");
-            }}
-            className={`absolute right-1.5 top-1.5 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur-md transition-opacity after:absolute after:-inset-2 focus-visible:opacity-100 group-hover:opacity-100 ${
-              menu.open ? "opacity-100" : ""
-            } [@media(hover:none)]:hidden`}
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden>
-              <circle cx="5.5" cy="12" r="1.7" />
-              <circle cx="12" cy="12" r="1.7" />
-              <circle cx="18.5" cy="12" r="1.7" />
-            </svg>
-          </button>
-        )}
-      </div>
-
-      <div className="mt-2 px-0.5">
-        <p className="truncate text-footnote font-medium text-ink">{item.title}</p>
-        <div className="mt-0.5 truncate text-caption2 text-muted">
-          {contextLine(item, section)}
+          </div>
+          {moreButton}
         </div>
-      </div>
+      ) : (
+        <>
+          <div
+            ref={coverRef}
+            className="relative aspect-[2/3] select-none overflow-hidden rounded-poster shadow-poster transition-shadow duration-300 [-webkit-touch-callout:none] group-hover:shadow-[0_10px_28px_rgb(0_0_0/0.22)]"
+            {...press}
+          >
+            {openButton}
+            {cover}
+
+            {badge && (
+              <span
+                className={`absolute left-2 rounded-full px-2 py-0.5 text-caption2 font-medium shadow-thumb ${
+                  fraction != null ? "bottom-4.5" : "bottom-2"
+                } ${badge.cls}`}
+              >
+                {badge.label}
+              </span>
+            )}
+
+            {item.is_favorite && (
+              <span
+                role="img"
+                aria-label="Favourite"
+                className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white transition-opacity group-hover:opacity-0 [@media(hover:none)]:opacity-100!"
+              >
+                <HeartIcon aria-hidden className="h-3.5 w-3.5" fill="currentColor" />
+              </span>
+            )}
+
+            {/* Status on the artwork, TV-app style. */}
+            {fraction != null ? (
+              <span
+                role="img"
+                aria-label={`${Math.round(fraction * 100)}% watched`}
+                className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-white/35 shadow-[0_0_3px_rgb(0_0_0/0.35)]"
+              >
+                <span
+                  className="block h-full rounded-full bg-white"
+                  style={{ width: `${Math.max(fraction * 100, 4)}%` }}
+                />
+              </span>
+            ) : item.status === "in_progress" || item.status === "completed" ? (
+              <span
+                role="img"
+                aria-label={
+                  item.status === "completed" ? "Completed" : displayStatusLabel(item, section)
+                }
+                className="absolute bottom-2 right-2 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-thumb"
+              >
+                {item.status === "completed" ? (
+                  <CheckIcon aria-hidden className="h-3 w-3 text-[#1f7a35]" />
+                ) : (
+                  <PlayIcon aria-hidden className="h-3 w-3 text-black" />
+                )}
+              </span>
+            ) : null}
+
+            {moreButton}
+          </div>
+
+          <div className="mt-2">
+            <p className="truncate text-footnote font-semibold text-ink">{item.title}</p>
+            <div className="mt-0.5 truncate text-caption2 tabular-nums text-muted">
+              {contextLine(item, section)}
+            </div>
+          </div>
+        </>
+      )}
 
       <PopoverMenu
         anchor={menu.anchor}

@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Your games, movies, series and anime — what's next, what's in progress, what's done.",
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#ffffff",
+    background_color: "#f2f2f7",
+    theme_color: "#f2f2f7",
     orientation: "portrait",
     categories: ["entertainment", "lifestyle"],
     icons: [

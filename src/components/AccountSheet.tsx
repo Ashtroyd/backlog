@@ -6,23 +6,29 @@ import { exportBacklog, importBacklog, useAuth } from "@/lib/backlog-store";
 import { supabase } from "@/lib/supabase";
 import { openWelcome } from "@/lib/welcome-bus";
 import { openShortcuts } from "@/lib/shortcut-bus";
+import { openSteam } from "@/lib/steam-client";
 import { toast } from "@/lib/toast-bus";
 import { Avatar } from "./Avatar";
 import { useConfirm } from "./ConfirmDialog";
 import { Modal } from "./Modal";
 import { ThemeToggle } from "./ThemeToggle";
 import { EpisodeNotificationSettings } from "./EpisodeNotificationSettings";
+import { disableBackgroundPush } from "@/lib/push-subscription";
+import { episodeNotificationsKey } from "@/lib/use-episodes";
+import { ListGroup, ListRow } from "./ui/List";
+import { SheetBar } from "./ui/SheetBar";
 import {
+  BookIcon,
+  CalendarIcon,
   ChevronRightIcon,
+  ClockIcon,
   CompassIcon,
   DownloadIcon,
+  GamepadIcon,
   KeyboardIcon,
+  TrendingUpIcon,
   UploadIcon,
-  XIcon,
 } from "./icons";
-
-const row =
-  "flex min-h-11 w-full items-center gap-3 px-4 text-left text-subhead text-ink transition-colors hover:bg-ivory";
 
 /**
  * Everything account-level in one place, like the account sheet behind the
@@ -43,6 +49,11 @@ export function AccountSheet({
   function handleShortcuts() {
     onClose();
     setTimeout(() => openShortcuts(), 300);
+  }
+
+  function handleSteam() {
+    onClose();
+    setTimeout(() => openSteam(), 300);
   }
 
   function handleWelcome() {
@@ -88,91 +99,66 @@ export function AccountSheet({
       confirmLabel: "Sign Out",
       danger: true,
     });
-    if (ok) await supabase.auth.signOut();
+    if (!ok) return;
+    // Stop this account's background alerts reaching this device.
+    // The toggle is switched off too, so it doesn't show "on" without a subscription.
+    await disableBackgroundPush().catch(() => {});
+    try { if (session) localStorage.setItem(episodeNotificationsKey(session.user.id), "off"); } catch {}
+    await supabase.auth.signOut();
   }
 
   return (
     <Modal open={open} onClose={onClose} sheet>
-      <div className="p-5 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-display text-xl font-bold tracking-tight text-ink">
-            Account
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Done"
-            className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ivory hover:text-ink"
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="overflow-hidden rounded-xl bg-ivory/60">
-          {profile && (
-            <Link
-              href="/profile"
-              onClick={onClose}
-              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-ivory"
-            >
+      <SheetBar title="Account" onClose={onClose} closeLabel="Done" />
+      <div className="space-y-6 px-4 pb-8 pt-2 lg:px-6">
+        {profile && (
+          <ListGroup>
+            <Link href="/profile" onClick={onClose} className="list-row py-3">
               <Avatar profile={profile} size={48} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-base font-semibold text-ink">
-                  {profile.display_name}
-                </span>
-                <span className="block truncate text-footnote text-muted">
+                <span className="block truncate font-semibold">{profile.display_name}</span>
+                <span className="type-secondary block truncate">
                   @{profile.username}
                   {session?.user.email ? ` · ${session.user.email}` : ""}
                 </span>
               </span>
-              <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" />
+              <ChevronRightIcon aria-hidden className="-mr-1 h-4 w-4 shrink-0 text-muted/75" />
             </Link>
-          )}
-        </div>
+          </ListGroup>
+        )}
 
-        <div className="mt-4 overflow-hidden rounded-xl bg-ivory/60 py-1">
+        <ListGroup>
           <ThemeToggle variant="row" />
-        </div>
+        </ListGroup>
+
         <EpisodeNotificationSettings />
-        <div className="mt-4 overflow-hidden rounded-xl bg-ivory/60"><Link href="/recap" onClick={onClose} className={row}><span className="flex-1">Monthly recap</span><ChevronRightIcon className="h-4 w-4 text-muted" /></Link></div>
 
-        <div className="mt-4 divide-y divide-line overflow-hidden rounded-xl bg-ivory/60">
-          <button type="button" onClick={handleExport} className={row}>
-            <DownloadIcon className="h-[18px] w-[18px] text-accent" />
-            Export Backup
-          </button>
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className={row}
-          >
-            <UploadIcon className="h-[18px] w-[18px] text-accent" />
-            Import Backup
-          </button>
-          <button type="button" onClick={handleWelcome} className={row}>
-            <CompassIcon className="h-[18px] w-[18px] text-accent" />
-            What&apos;s in Backlog
-          </button>
+        <ListGroup>
+          <ListRow href="/calendar" onClick={onClose} icon={<CalendarIcon />} title="Release calendar" opens />
+          <ListRow href="/diary" onClick={onClose} icon={<BookIcon />} title="Diary" opens />
+          <ListRow href="/recap" onClick={onClose} icon={<ClockIcon />} title="Monthly recap" opens />
+          <ListRow href="/year" onClick={onClose} icon={<TrendingUpIcon />} title="Your year in Backlog" opens />
+        </ListGroup>
+
+        <ListGroup>
+          <ListRow onClick={handleExport} icon={<DownloadIcon />} title="Export Backup" />
+          <ListRow onClick={() => fileRef.current?.click()} icon={<UploadIcon />} title="Import Backup" />
+          <ListRow onClick={handleSteam} icon={<GamepadIcon />} title="Steam Playtime Sync" opens />
+          <ListRow onClick={handleWelcome} icon={<CompassIcon />} title="What's in Backlog" />
           {/* Only where there's likely a keyboard (a mouse or trackpad). */}
-          <button
-            type="button"
+          <ListRow
             onClick={handleShortcuts}
-            className={`${row.replace(/^flex /, "")} hidden pointer-fine:flex`}
-          >
-            <KeyboardIcon className="h-[18px] w-[18px] text-accent" />
-            Keyboard Shortcuts
-          </button>
-        </div>
+            icon={<KeyboardIcon />}
+            title="Keyboard Shortcuts"
+            className="hidden pointer-fine:flex"
+          />
+        </ListGroup>
 
-        <div className="mt-4 overflow-hidden rounded-xl bg-ivory/60">
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="flex min-h-11 w-full items-center justify-center px-4 text-subhead font-medium text-danger transition-colors hover:bg-ivory"
-          >
+        <ListGroup>
+          <button type="button" onClick={handleSignOut} className="form-action btn-destructive justify-center">
             Sign Out
           </button>
-        </div>
+        </ListGroup>
 
         <input
           ref={fileRef}

@@ -19,14 +19,12 @@ export function FavouritesRow({
 
   if (present.length === 0) {
     return emptyText ? (
-      <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-muted">
-        {emptyText}
-      </p>
+      <p className="type-secondary">{emptyText}</p>
     ) : null;
   }
 
   return (
-    <div className="grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-4">
+    <div className="shelf [--shelf-w:8.25rem] lg:[--shelf-w:9.125rem]">
       {present.map((item) => (
         <FavouriteCard key={item.id} item={item} />
       ))}

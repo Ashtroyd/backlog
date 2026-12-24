@@ -1,7 +1,5 @@
 "use client";
 
-import Image from "next/image";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useAuth } from "@/lib/backlog-store";
@@ -19,17 +17,17 @@ import {
   type Recommendation,
 } from "@/lib/social";
 import type { Profile } from "@/lib/types";
-import { Avatar } from "@/components/Avatar";
+import { TITLE_DROPS } from "../page-title";
 import { FriendsTabs } from "@/components/FriendsTabs";
 import { StarRating } from "@/components/StarRating";
 import { RecommendationModal } from "./RecommendationModal";
-import {
-  CheckIcon,
-  SearchIcon,
-  SpinnerIcon,
-  UserPlusIcon,
-  XIcon,
-} from "@/components/icons";
+import { SearchField } from "@/components/ui/Controls";
+import { ListGroup, SectionHeading } from "@/components/ui/List";
+import { CheckIcon, SpinnerIcon, UserPlusIcon, XIcon } from "@/components/icons";
+import { PersonRow, PosterTile, RowButton, RowShapes, TILE_GRID, TILE_SIZES } from "./parts";
+
+/** One readable column for people on desktop. */
+const COLUMN = "lg:max-w-[41rem]";
 
 export default function FriendsHub() {
   const { session, profile } = useAuth();
@@ -73,57 +71,53 @@ export default function FriendsHub() {
   if (!profile) return null;
 
   return (
-    <div>
+    <div className={TITLE_DROPS}>
       <FriendsTabs active="people" />
 
       <AddFriend myId={myId!} onChanged={load} existing={friends} outgoing={outgoing} />
 
       {incoming.length > 0 && (
         <Section title="Friend requests">
-          <ul className="space-y-2">
+          <ListGroup as="ul" className={COLUMN}>
             {incoming.map((c) => (
               <RequestRow key={c.friendshipId} conn={c} onChanged={load} incoming />
             ))}
-          </ul>
+          </ListGroup>
         </Section>
       )}
 
-      <Section
-        title={`Friends${friends.length ? ` · ${friends.length}` : ""}`}
-      >
-        {!loaded ? null : friends.length === 0 ? (
-          <p className="text-sm leading-relaxed text-muted">
-            You haven&apos;t added anyone yet. Search a handle above to send your
-            first friend request.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {friends.map((c) => (
-              <FriendCard key={c.friendshipId} conn={c} stat={stats.get(c.profile.id)} />
-            ))}
-          </div>
-        )}
-        {outgoing.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
-            <span>Pending:</span>
-            {outgoing.map((c) => (
-              <span
-                key={c.friendshipId}
-                className="rounded-full bg-ivory px-2.5 py-1 text-xs text-body"
-              >
-                @{c.profile.username}
-              </span>
-            ))}
-          </div>
-        )}
+      <Section title={`Friends${friends.length ? ` · ${friends.length}` : ""}`}>
+        <div className={COLUMN}>
+          {!loaded ? (
+            <RowShapes count={3} />
+          ) : friends.length === 0 ? (
+            <p className="type-secondary">
+              You haven&apos;t added anyone yet. Search a handle above to send your
+              first friend request.
+            </p>
+          ) : (
+            <ListGroup as="ul">
+              {friends.map((c) => (
+                <li key={c.friendshipId}>
+                  <FriendRow conn={c} stat={stats.get(c.profile.id)} />
+                </li>
+              ))}
+            </ListGroup>
+          )}
+          {outgoing.length > 0 && (
+            <p className={`type-footnote mt-2 break-words ${friends.length > 0 ? "px-4" : ""}`}>
+              Pending: {outgoing.map((c) => `@${c.profile.username}`).join(", ")}
+            </p>
+          )}
+        </div>
       </Section>
 
       {recs.length > 0 && (
         <Section title="From your friends">
-          <p className="-mt-1 mb-4 text-sm text-muted">
+          <p className="type-secondary -mt-2.5 mb-3">
             Highly rated by friends, not in your backlog yet.
           </p>
-          <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className={TILE_GRID}>
             {recs.map((r) => (
               <RecommendationCard
                 key={`${r.item.media_type}:${r.item.external_id}`}
@@ -157,8 +151,8 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-10">
-      <h2 className="mb-4 font-display text-xl font-bold text-ink">{title}</h2>
+    <section className="mt-7 lg:mt-9">
+      <SectionHeading>{title}</SectionHeading>
       {children}
     </section>
   );
@@ -177,7 +171,7 @@ function AddFriend({
 }) {
   const [query, setQuery] = useState("");
   const [sentIds, setSentIds] = useState<Set<string>>(new Set());
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
 
   const knownIds = new Set([
     ...existing.map((c) => c.profile.id),
@@ -197,82 +191,75 @@ function AddFriend({
     setNote(null);
     const { error, accepted } = await sendFriendRequest(myId, p.id);
     if (error) {
-      setNote(error);
+      setNote({ text: error, error: true });
       return;
     }
     setSentIds((prev) => new Set(prev).add(p.id));
-    setNote(
-      accepted
+    setNote({
+      text: accepted
         ? `You're now friends with ${p.display_name}.`
         : `Request sent to ${p.display_name}.`,
-    );
+      error: false,
+    });
     onChanged();
   }
 
   return (
-    <div className="mt-8 rounded-2xl border border-line bg-surface p-4">
-      <div className="flex items-center gap-2.5 rounded-[10px] border border-transparent bg-ivory px-3.5 py-2.5">
-        <SearchIcon className="h-5 w-5 shrink-0 text-muted" />
-        <input
+    <div className={`mt-4 ${COLUMN}`}>
+      <div className="relative lg:w-80">
+        <SearchField
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onValueChange={setQuery}
           placeholder="Add a friend by their @handle…"
           aria-label="Add a friend by their handle"
           autoCapitalize="none"
           autoCorrect="off"
-          className="w-full bg-transparent text-subhead text-ink placeholder:text-muted"
         />
-        {searching && <SpinnerIcon className="h-4 w-4 shrink-0 animate-spin text-muted" />}
+        {searching && (
+          <SpinnerIcon
+            aria-hidden
+            className="absolute right-10 top-1/2 -mt-2 h-4 w-4 animate-spin text-muted"
+          />
+        )}
       </div>
 
       {note && (
-        <p className="mt-2 px-1 text-sm text-sage">{note}</p>
+        <p
+          role={note.error ? "alert" : "status"}
+          className={`type-footnote mt-2 px-4 ${note.error ? "text-danger" : "text-done"}`}
+        >
+          {note.text}
+        </p>
       )}
 
       <AnimatePresence>
         {results.length > 0 && (
           <motion.ul
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="mt-2 overflow-hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="list-group mt-2"
           >
             {results.map((p) => {
               const already = knownIds.has(p.id) || sentIds.has(p.id);
               return (
-                <li key={p.id} className="flex items-center gap-3 px-1 py-2">
-                  <Link
+                <li key={p.id}>
+                  <PersonRow
+                    profile={p}
                     href={`/friends/${p.username}`}
-                    className="flex min-w-0 flex-1 items-center gap-3"
-                  >
-                    <Avatar profile={p} size={38} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-ink">
-                        {p.display_name}
-                      </p>
-                      <p className="truncate text-xs text-muted">@{p.username}</p>
-                    </div>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => add(p)}
-                    disabled={already}
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors ${
-                      already
-                        ? "bg-sage-soft text-sage"
-                        : "border border-line text-ink hover:border-line-strong hover:bg-ivory"
-                    }`}
-                  >
-                    {already ? (
-                      <>
-                        <CheckIcon className="h-3.5 w-3.5" /> Sent
-                      </>
-                    ) : (
-                      <>
-                        <UserPlusIcon className="h-3.5 w-3.5" /> Add
-                      </>
-                    )}
-                  </button>
+                    trailing={
+                      <RowButton onClick={() => add(p)} disabled={already} done={already}>
+                        {already ? (
+                          "Sent"
+                        ) : (
+                          <>
+                            <UserPlusIcon aria-hidden /> Add
+                          </>
+                        )}
+                      </RowButton>
+                    }
+                  />
                 </li>
               );
             })}
@@ -308,38 +295,35 @@ function RequestRow({
   }
 
   return (
-    <li className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
-      <Link href={`/friends/${conn.profile.username}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <Avatar profile={conn.profile} size={40} />
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-ink">{conn.profile.display_name}</p>
-          <p className="truncate text-xs text-muted">@{conn.profile.username}</p>
-        </div>
-      </Link>
-      {incoming && (
-        <button
-          type="button"
-          onClick={accept}
-          disabled={busy}
-          className="flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-footnote font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
-        >
-          <CheckIcon className="h-3.5 w-3.5" /> Accept
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={remove}
-        disabled={busy}
-        title={incoming ? "Decline" : "Cancel"}
-        className="relative flex h-8 w-8 items-center justify-center rounded-full after:absolute after:-inset-1.5 text-muted transition-colors hover:bg-ivory hover:text-ink disabled:opacity-60"
-      >
-        <XIcon className="h-4 w-4" />
-      </button>
+    <li>
+      <PersonRow
+        profile={conn.profile}
+        href={`/friends/${conn.profile.username}`}
+        trailing={
+          <span className="flex flex-wrap items-center justify-end gap-[min(0.75rem,12px)]">
+            {incoming && (
+              <RowButton onClick={accept} disabled={busy}>
+                <CheckIcon aria-hidden /> Accept
+              </RowButton>
+            )}
+            <button
+              type="button"
+              onClick={remove}
+              disabled={busy}
+              title={incoming ? "Decline" : "Cancel"}
+              aria-label={incoming ? "Decline" : "Cancel"}
+              className="btn-round h-[2.125rem] w-[2.125rem] after:absolute after:-inset-[5px] lg:h-7 lg:w-7"
+            >
+              <XIcon aria-hidden className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
+            </button>
+          </span>
+        }
+      />
     </li>
   );
 }
 
-function FriendCard({
+function FriendRow({
   conn,
   stat,
 }: {
@@ -347,25 +331,17 @@ function FriendCard({
   stat: FriendStat | undefined;
 }) {
   return (
-    <Link
-      href={`/friends/${conn.profile.username}`}
-      className="group flex items-center gap-3.5 rounded-2xl border border-line bg-surface p-4 transition-shadow hover:shadow-[0_8px_24px_rgba(38,37,33,0.10)]"
-    >
-      <Avatar profile={conn.profile} size={48} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-ink">{conn.profile.display_name}</p>
-        <p className="truncate text-xs text-muted">@{conn.profile.username}</p>
-        <div className="mt-1.5 flex items-center gap-2 text-xs text-muted">
-          <span>{stat ? `${stat.total} titles` : "…"}</span>
-          {stat && stat.total > 0 && <span>· {stat.completed} done</span>}
-          {stat?.avgRating != null && (
-            <span className="inline-flex items-center gap-1">
-              · <StarRating value={Math.round(stat.avgRating * 2) / 2} size={11} />
-            </span>
-          )}
-        </div>
-      </div>
-    </Link>
+    <PersonRow profile={conn.profile} size={44} href={`/friends/${conn.profile.username}`}>
+      <span className="type-footnote mt-0.5 flex items-center gap-1">
+        <span>{stat ? `${stat.total} titles` : "…"}</span>
+        {stat && stat.total > 0 && <span>· {stat.completed} done</span>}
+        {stat?.avgRating != null && (
+          <>
+            · <StarRating value={Math.round(stat.avgRating * 2) / 2} size={11} />
+          </>
+        )}
+      </span>
+    </PersonRow>
   );
 }
 
@@ -382,27 +358,16 @@ function RecommendationCard({
     names.length === 1 ? names[0] : `${names[0]} +${names.length - 1}`;
 
   return (
-    <button type="button" onClick={onOpen} className="group text-left" title={item.title}>
-      <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-line bg-ivory shadow-[0_1px_2px_rgba(38,37,33,0.06)] transition-shadow duration-300 group-hover:shadow-[0_12px_28px_rgba(38,37,33,0.14)]">
-        {item.cover_url ? (
-          <Image
-            src={item.cover_url}
-            alt=""
-            fill
-            sizes="(max-width: 640px) 45vw, 200px"
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center font-display text-4xl text-line-strong">
-            {item.title.charAt(0)}
-          </div>
-        )}
-      </div>
-      <p className="mt-2.5 truncate px-0.5 text-sm font-medium text-ink">{item.title}</p>
-      <div className="mt-0.5 flex items-center gap-1.5 px-0.5 text-xs text-muted">
+    <button
+      type="button"
+      onClick={onOpen}
+      className="block min-w-0 cursor-pointer rounded-poster text-left active:opacity-80"
+      title={item.title}
+    >
+      <PosterTile title={item.title} coverUrl={item.cover_url} sizes={TILE_SIZES}>
         <StarRating value={Math.round(rec.avg * 2) / 2} size={11} />
-        <span className="truncate">{label}</span>
-      </div>
+        <span className="block truncate">{label}</span>
+      </PosterTile>
     </button>
   );
 }

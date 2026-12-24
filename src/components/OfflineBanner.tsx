@@ -17,7 +17,7 @@ export function OfflineBanner() {
           transition={{ duration: 0.25 }}
           className="overflow-hidden"
         >
-          <p className="mt-4 rounded-xl bg-ivory px-4 py-2.5 text-footnote text-body">
+          <p className="rounded-group bg-group px-4 py-3 text-footnote text-body">
             <span className="font-semibold text-ink">You&apos;re offline.</span>{" "}Showing
             what&apos;s saved on this device — changes can&apos;t be saved until you&apos;re
             back online.

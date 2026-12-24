@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/backlog-store";
 import {
@@ -13,7 +12,7 @@ import {
 import { timeAgo } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import type { Profile } from "@/lib/types";
-import { Avatar } from "@/components/Avatar";
+import { ChatBar } from "./ChatBar";
 import { ItemPicker } from "./ItemPicker";
 import { SharedItemCard } from "./SharedItemCard";
 import { HeartIcon, SendIcon, SpinnerIcon } from "@/components/icons";
@@ -66,7 +65,9 @@ export function MessageThread({ friend }: { friend: Profile }) {
   }, [load, myId, friend.id]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    bottomRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
   }, [messages.length]);
 
   async function send(sharedItem?: SharedItem) {
@@ -85,106 +86,88 @@ export function MessageThread({ friend }: { friend: Profile }) {
   }
 
   return (
-    // Header is two rows on mobile, one on desktop — hence the different offsets.
-    <div className="flex h-[calc(100dvh-11rem)] flex-col pt-4 sm:h-[calc(100dvh-10rem)] sm:pt-6">
-      <header className="flex items-center gap-3 border-b border-line pb-4">
-        <Link
-          href="/messages"
-          aria-label="Back to messages"
-          className="text-sm text-muted transition-colors hover:text-ink"
-        >
-          ←
-        </Link>
-        <Link
-          href={`/friends/${friend.username}`}
-          className="flex min-w-0 items-center gap-2.5"
-        >
-          <Avatar profile={friend} size={38} />
-          <div className="min-w-0">
-            <p className="truncate font-medium text-ink">{friend.display_name}</p>
-            <p className="truncate text-xs text-muted">@{friend.username}</p>
-          </div>
-        </Link>
-      </header>
-
-      <div className="flex-1 space-y-3 overflow-y-auto py-5">
-        {!ready ? (
-          <div className="flex justify-center pt-8">
-            <SpinnerIcon className="h-5 w-5 animate-spin text-muted" />
-          </div>
-        ) : messages.length === 0 ? (
-          <p className="pt-10 text-center text-sm text-muted">
-            No messages yet. Say hi or share a recommendation.
-          </p>
-        ) : (
-          messages.map((m) => {
-            const mine = m.sender_id === myId;
-            return (
-              <div
-                key={m.id}
-                className={`flex flex-col gap-1.5 ${mine ? "items-end" : "items-start"}`}
-              >
-                {m.body && (
-                  <div
-                    className={`max-w-[78%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-subhead leading-relaxed ${
-                      mine
-                        ? "rounded-br-sm bg-accent text-white"
-                        : "rounded-bl-sm bg-ivory text-ink"
-                    }`}
-                  >
-                    {m.body}
-                  </div>
-                )}
-                {m.shared_item && (
-                  <SharedItemCard item={m.shared_item} mine={mine} />
-                )}
-                <span className="px-1 text-caption2 text-muted">
-                  {timeAgo(m.created_at)}
-                </span>
-              </div>
-            );
-          })
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      <div className="flex items-end gap-2 border-t border-line pt-4">
-        <button
-          type="button"
-          onClick={() => setPickerOpen(true)}
-          title="Share a recommendation"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-muted transition-colors hover:bg-ivory hover:text-accent"
-        >
-          <HeartIcon className="h-5 w-5" />
-        </button>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={1}
-          aria-label={`Message ${friend.display_name}`}
-          placeholder={`Message ${friend.display_name}…`}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          className="max-h-32 min-h-[44px] w-full resize-none rounded-[10px] border border-transparent bg-ivory px-3.5 py-2.5 text-subhead leading-relaxed text-ink placeholder:text-muted transition-colors focus:border-accent/40"
-        />
-        <button
-          type="button"
-          onClick={() => send()}
-          disabled={sending || !text.trim()}
-          aria-label="Send message"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-        >
-          {sending ? (
-            <SpinnerIcon className="h-4 w-4 animate-spin" />
+    <div>
+      <ChatBar friend={friend} />
+      {/* As tall as the space between the bars, so the composer rests at the bottom. */}
+      <div className="flex min-h-[calc(100dvh-9.625rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-[45rem] flex-col lg:-mb-6 lg:min-h-[calc(100dvh-5rem)]">
+        <div className="flex-1 space-y-3 pb-4 pt-3 lg:pt-6">
+          {!ready ? (
+            <ChatShapes />
+          ) : messages.length === 0 ? (
+            <p className="type-secondary pt-10 text-center">
+              No messages yet. Say hi or share a recommendation.
+            </p>
           ) : (
-            <SendIcon className="h-5 w-5" />
+            messages.map((m) => {
+              const mine = m.sender_id === myId;
+              return (
+                <div
+                  key={m.id}
+                  className={`flex flex-col gap-1.5 ${mine ? "items-end" : "items-start"}`}
+                >
+                  {m.body && (
+                    <div
+                      className={`type-body max-w-[min(78%,30rem)] whitespace-pre-wrap break-words rounded-[1.125rem] px-3.5 py-[0.5625rem] forced-colors:border ${
+                        mine ? "bg-avatar text-white" : "bg-group text-ink"
+                      }`}
+                    >
+                      {m.body}
+                    </div>
+                  )}
+                  {m.shared_item && (
+                    <SharedItemCard item={m.shared_item} mine={mine} />
+                  )}
+                  <span className="px-1 text-caption2 text-muted">
+                    {timeAgo(m.created_at)}
+                  </span>
+                </div>
+              );
+            })
           )}
-        </button>
+        </div>
+
+        {/* Solid down to the screen's edge, so messages end above it. */}
+        <div className="sticky bottom-[calc(6.125rem+env(safe-area-inset-bottom))] z-20 flex items-end gap-2 bg-page pt-2 after:absolute after:-z-10 after:-inset-x-(--gutter) after:top-full after:h-[calc(6.125rem+env(safe-area-inset-bottom))] after:bg-page lg:bottom-6 lg:after:h-6">
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            title="Share a recommendation"
+            aria-label="Share a recommendation"
+            className="btn-round"
+          >
+            <HeartIcon aria-hidden />
+          </button>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={1}
+            aria-label={`Message ${friend.display_name}`}
+            placeholder={`Message ${friend.display_name}…`}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            className="field max-h-32 flex-1 resize-none bg-group [field-sizing:content] placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap"
+          />
+          <button
+            type="button"
+            onClick={() => send()}
+            disabled={sending || !text.trim()}
+            aria-label="Send message"
+            // Orange only once there is something to send.
+            className={`btn-round ${text.trim() ? "bg-accent-fill text-white hover:bg-accent-press" : "disabled:opacity-100 disabled:hover:bg-fill text-muted"}`}
+          >
+            {sending ? (
+              <SpinnerIcon aria-hidden className="animate-spin" />
+            ) : (
+              <SendIcon aria-hidden />
+            )}
+          </button>
+        </div>
       </div>
+      <div ref={bottomRef} />
 
       <ItemPicker
         open={pickerOpen}
@@ -192,6 +175,18 @@ export function MessageThread({ friend }: { friend: Profile }) {
         onClose={() => setPickerOpen(false)}
         onPick={(item) => send(item)}
       />
+    </div>
+  );
+}
+
+/** Grey bubbles while a conversation loads. */
+export function ChatShapes() {
+  return (
+    <div role="status" className="space-y-3 motion-safe:animate-pulse">
+      <span className="sr-only">Loading…</span>
+      {["w-3/5", "ml-auto w-2/5", "w-1/2"].map((w) => (
+        <div key={w} aria-hidden className={`h-10 rounded-[1.125rem] bg-fill ${w}`} />
+      ))}
     </div>
   );
 }

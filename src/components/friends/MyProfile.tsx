@@ -1,18 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/backlog-store";
 import { fetchFavorites, fetchUserItems, updateProfile } from "@/lib/social";
 import { IMAGE_SPEC, uploadProfileImage, type ImageKind } from "@/lib/profile-media";
 import type { BacklogItem } from "@/lib/types";
-import { SpinnerIcon } from "@/components/icons";
 import { ImageCropper } from "@/components/ImageCropper";
+import { ChevronRightIcon, SpinnerIcon } from "@/components/icons";
+import { TRAILING_DROPS } from "../page-title";
+import { SectionHeading } from "@/components/ui/List";
 import { toast } from "@/lib/toast-bus";
 import { ProfileHero } from "./ProfileHero";
 import { FavouritesRow } from "./FavouritesRow";
 import { StatsPanel } from "./StatsPanel";
-import { YearInReviewModal } from "./YearInReviewModal";
 import { TopPicksMonthSection } from "./TopPicksMonthSection";
+import { PosterWall } from "./PosterWall";
 
 export default function MyProfile() {
   const { session, profile, setProfile } = useAuth();
@@ -29,7 +32,6 @@ export default function MyProfile() {
   const [editingAbout, setEditingAbout] = useState(false);
   const [favorites, setFavorites] = useState<BacklogItem[]>([]);
   const [allItems, setAllItems] = useState<BacklogItem[]>([]);
-  const [yearInReviewOpen, setYearInReviewOpen] = useState(false);
 
   // Re-seed the fields whenever the saved profile changes.
   const [prevProfile, setPrevProfile] = useState<typeof profile>(null);
@@ -111,7 +113,7 @@ export default function MyProfile() {
   }
 
   return (
-    <div className="pt-12">
+    <div>
       <ProfileHero
         profile={profile}
         editable
@@ -132,117 +134,107 @@ export default function MyProfile() {
         />
       )}
 
-      <section className="mt-10">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-display text-xl font-bold text-ink">About you</h2>
-          {!editingAbout && (
-            <button
-              type="button"
-              onClick={openEditAbout}
-              className="text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-            >
-              Edit
-            </button>
-          )}
-        </div>
+      <div className="mt-7 grid grid-cols-1 gap-7 lg:mt-9 lg:grid-cols-2 lg:items-start lg:gap-8">
+        <section>
+          <SectionHeading
+            trailing={
+              !editingAbout && (
+                <button type="button" onClick={openEditAbout} className="btn-plain min-w-8">
+                  Edit
+                </button>
+              )
+            }
+          >
+            About you
+          </SectionHeading>
 
-        {editingAbout ? (
-          <div className="max-w-xl space-y-4 rounded-2xl border border-line bg-surface p-5">
-            <div>
-              <label htmlFor="displayName" className="mb-1.5 block text-sm font-medium text-ink">
-                Display name
-              </label>
-              <input
-                id="displayName"
-                value={displayName}
-                maxLength={40}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-[10px] border border-transparent bg-ivory px-3.5 py-2.5 text-subhead text-ink transition-colors focus:border-accent/40"
-              />
-            </div>
-            <div>
-              <label htmlFor="bio" className="mb-1.5 block text-sm font-medium text-ink">
-                Bio
-              </label>
-              <textarea
-                id="bio"
-                value={bio}
-                maxLength={280}
-                rows={3}
-                onChange={(e) => setBio(e.target.value)}
-                placeholder="A line or two about your taste…"
-                className="w-full resize-none rounded-[10px] border border-transparent bg-ivory px-3.5 py-2.5 text-subhead leading-relaxed text-ink placeholder:text-muted transition-colors focus:border-accent/40"
-              />
-              <p className="mt-1 text-right text-xs text-muted">{bio.length}/280</p>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-accent-hover">{note}</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={cancelEditAbout}
-                  disabled={saving}
-                  className="rounded-full border border-line px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-line-strong hover:bg-ivory disabled:opacity-50"
-                >
+          {editingAbout ? (
+            <>
+              <div className="list-group">
+                <div className="list-row">
+                  <label htmlFor="displayName" className="shrink-0">
+                    Display name
+                  </label>
+                  <input
+                    id="displayName"
+                    value={displayName}
+                    maxLength={40}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    className="-my-2 min-h-11 min-w-0 flex-1 rounded-lg bg-transparent text-right text-ink"
+                  />
+                </div>
+                <div className="list-row block py-3">
+                  <div className="flex items-baseline justify-between">
+                    <label htmlFor="bio">Bio</label>
+                    <span className="text-caption2 tabular-nums text-muted">{bio.length}/280</span>
+                  </div>
+                  <textarea
+                    id="bio"
+                    value={bio}
+                    maxLength={280}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="A line or two about your taste…"
+                    className="mt-1 block h-22 w-full resize-none bg-transparent text-body placeholder:text-muted"
+                  />
+                </div>
+              </div>
+              {note && (
+                <p role="alert" className="type-footnote mt-2 px-4 text-danger">
+                  {note}
+                </p>
+              )}
+              <div className="mt-4 grid grid-cols-2 gap-2 lg:flex lg:justify-end">
+                <button type="button" onClick={cancelEditAbout} disabled={saving} className="btn">
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleSave}
                   disabled={saving || !dirty}
-                  className="flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                  className="btn btn-prominent"
                 >
-                  {saving && <SpinnerIcon className="h-4 w-4 animate-spin" />}
+                  {saving && <SpinnerIcon aria-hidden className="h-4 w-4 animate-spin" />}
                   Save
                 </button>
               </div>
+            </>
+          ) : (
+            <div className="list-group px-4 py-3">
+              <p className="type-body break-words font-semibold text-ink">{profile.display_name}</p>
+              {profile.bio ? (
+                <p className="mt-1 whitespace-pre-wrap break-words text-subhead text-body">{profile.bio}</p>
+              ) : (
+                <p className="type-secondary mt-1">No bio yet.</p>
+              )}
             </div>
-          </div>
-        ) : (
-          <div className="max-w-xl rounded-2xl border border-line bg-surface p-5">
-            <p className="text-sm font-medium text-ink">{profile.display_name}</p>
-            {profile.bio ? (
-              <p className="mt-2 whitespace-pre-wrap text-subhead leading-relaxed text-body">
-                {profile.bio}
-              </p>
-            ) : (
-              <p className="mt-2 text-sm italic text-muted">No bio yet.</p>
-            )}
-          </div>
-        )}
-      </section>
-
-      {allItems.length > 0 && (
-        <section className="mt-10">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-display text-xl font-bold text-ink">
-              Your stats
-            </h2>
-            <button
-              type="button"
-              onClick={() => setYearInReviewOpen(true)}
-              className="text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-            >
-              Year in review →
-            </button>
-          </div>
-          <StatsPanel items={allItems} />
+          )}
         </section>
-      )}
 
-      <YearInReviewModal
-        open={yearInReviewOpen}
-        onClose={() => setYearInReviewOpen(false)}
-        items={allItems}
-      />
+        {allItems.length > 0 && (
+          <section>
+            <SectionHeading
+              className={TRAILING_DROPS}
+              trailing={
+                <Link href="/year" className="btn-plain">
+                  Your year in Backlog
+                  <ChevronRightIcon aria-hidden className="h-3.5 w-3.5" />
+                </Link>
+              }
+            >
+              Your stats
+            </SectionHeading>
+            <StatsPanel items={allItems} />
+          </section>
+        )}
+      </div>
 
-      <div className="mt-10">
+      <div className="mt-7 lg:mt-9">
         <TopPicksMonthSection userId={myId} />
       </div>
 
-      <section className="mt-10">
-        <h2 className="mb-1 font-display text-xl font-bold text-ink">Favourites</h2>
-        <p className="mb-4 text-sm text-muted">
+      <section className="mt-7 lg:mt-9">
+        <SectionHeading>Favourites</SectionHeading>
+        <p className="type-secondary -mt-2.5 mb-3">
           One pick per list. Set them with the heart on any item.
         </p>
         <FavouritesRow
@@ -250,6 +242,14 @@ export default function MyProfile() {
           emptyText="No favourites yet — open an item and tap the heart to feature it here."
         />
       </section>
+
+      <div className="mt-7 lg:mt-9">
+        <PosterWall
+          items={allItems}
+          heading="Your wall"
+          emptyText="Everything you finish lands here as a wall of covers."
+        />
+      </div>
     </div>
   );
 }

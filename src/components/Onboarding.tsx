@@ -43,8 +43,8 @@ export function Onboarding({
   }
 
   return (
-    <main className="flex min-h-[100dvh] flex-col items-center justify-center px-6 pb-16 pt-[max(4rem,calc(env(safe-area-inset-top)+1rem))]">
-      <div className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))]">
+    <main className="flex min-h-[100dvh] flex-col items-center justify-center px-4 pb-16 pt-[max(4rem,calc(env(safe-area-inset-top)+1rem))]">
+      <div className="fixed right-4 top-[max(0.75rem,env(safe-area-inset-top))] [&>button]:bg-fill">
         <ThemeToggle />
       </div>
 
@@ -52,73 +52,59 @@ export function Onboarding({
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full max-w-sm rounded-2xl border border-line bg-surface p-8 shadow-[0_2px_12px_rgba(38,37,33,0.05)]"
+        className="w-full max-w-90"
       >
-        <div className="flex items-center gap-3">
-          <Avatar profile={preview} size={48} />
-          <div className="min-w-0">
-            <p className="truncate font-display text-lg font-semibold text-ink">
-              {preview.display_name}
-            </p>
-            <p className="truncate text-sm text-muted">@{preview.username}</p>
-          </div>
+        <div className="flex flex-col items-center text-center">
+          <Avatar profile={preview} size={64} />
+          <p className="mt-2.5 w-full truncate text-[1.0625rem] font-semibold leading-snug text-ink">
+            {preview.display_name}
+          </p>
+          <p className="w-full truncate text-subhead text-muted">@{preview.username}</p>
         </div>
 
-        <h1 className="mt-6 font-display text-2xl font-bold tracking-tight text-ink">
-          Set up your profile
-        </h1>
-        <p className="mt-1.5 text-sm text-muted">
+        <h1 className="type-title mt-6 text-center text-ink">Set up your profile</h1>
+        <p className="mt-1.5 text-center text-subhead text-muted">
           This is how friends find and recognise you.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="displayName" className="mb-1.5 block text-sm font-medium text-ink">
-              Display name
-            </label>
-            <input
-              id="displayName"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={40}
-              required
-              className="w-full rounded-[10px] border border-transparent bg-ivory px-3.5 py-2.5 text-subhead text-ink placeholder:text-muted transition-colors focus:border-accent/40"
-              placeholder="Your name"
-            />
-          </div>
-          <div>
-            <label htmlFor="username" className="mb-1.5 block text-sm font-medium text-ink">
-              Handle
-            </label>
-            <div className="flex items-center rounded-[10px] border border-transparent bg-ivory pl-3.5 transition-colors focus-within:border-line-strong">
-              <span className="text-subhead text-muted">@</span>
+        <form onSubmit={handleSubmit} className="mt-6">
+          <div className="list-group">
+            <div className="form-row" data-text="">
+              <label htmlFor="displayName" className="form-label">Display name</label>
               <input
-                id="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                id="displayName"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                maxLength={40}
                 required
-                autoCapitalize="none"
-                autoCorrect="off"
-                className="w-full bg-transparent px-1 py-2.5 text-subhead text-ink placeholder:text-muted focus:outline-none"
-                placeholder="handle"
+                className="form-value"
+                placeholder="Your name"
               />
             </div>
-            <p className="mt-1.5 text-xs text-muted">
-              3–20 characters: lowercase letters, numbers or underscores.
-            </p>
+            <div className="form-row" data-text="">
+              <label htmlFor="username" className="form-label">Handle</label>
+              <span className="flex min-w-0 flex-1 items-center">
+                <span aria-hidden className="text-muted">@</span>
+                <input
+                  id="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                  aria-describedby="username-rules"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  className="form-value"
+                  placeholder="handle"
+                />
+              </span>
+            </div>
           </div>
+          <p id="username-rules" className="type-footnote mt-2 px-4">
+            3–20 characters: lowercase letters, numbers or underscores.
+          </p>
+          {error && <p role="alert" className="mt-2 px-4 text-footnote text-danger">{error}</p>}
 
-          {error && (
-            <p className="rounded-xl bg-accent-soft px-3.5 py-2.5 text-sm text-accent-hover">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={pending}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-subhead font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
-          >
+          <button type="submit" disabled={pending} className="btn btn-large btn-prominent mt-5 w-full">
             {pending && <SpinnerIcon className="h-4 w-4 animate-spin" />}
             Continue
           </button>
@@ -127,7 +113,7 @@ export function Onboarding({
         <button
           type="button"
           onClick={() => supabase.auth.signOut()}
-          className="mt-4 w-full text-center text-sm text-muted transition-colors hover:text-ink"
+          className="btn-plain mx-auto mt-5 flex text-muted hover:text-ink active:text-ink"
         >
           Sign out
         </button>

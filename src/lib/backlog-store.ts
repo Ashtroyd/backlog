@@ -10,6 +10,7 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { offlineGet, offlineSet } from "./offline-store";
+import { onSteamChange } from "./steam-client";
 import { useOnline } from "./use-online";
 import type { WatchInput } from "./watch-history";
 import {
@@ -19,6 +20,7 @@ import {
   watchSessionsToRestore,
   type BackupWatchSession,
 } from "./backup";
+import type { DiaryInput } from "./diary";
 import type {
   BacklogItem,
   ItemMeta,
@@ -94,7 +96,11 @@ export type UpdatePatch = {
   /** Atomic watch log + progress update; never combined with other edits. */
   watch?: WatchInput;
   undoWatch?: string;
+  /** A dated diary entry (Log sheet); like watch, never combined with other edits. */
+  log?: DiaryInput;
   status?: ItemStatus;
+  /** Only with status: puts back the original finish date when undoing. */
+  completed_at?: string | null;
   rating?: number | null;
   review?: string | null;
   is_private?: boolean;
@@ -118,7 +124,9 @@ function normalizeUpdateFields(
   if (patch.status !== undefined) {
     fields.status = patch.status;
     fields.completed_at =
-      patch.status === "completed" ? (existing?.completed_at ?? now) : null;
+      patch.status === "completed"
+        ? (patch.completed_at ?? existing?.completed_at ?? now)
+        : null;
     // Once a title moves out of the backlog, the "out now" nudge is done.
     if (patch.status !== "backlog" && existing?.meta?._outNow) {
       const { _outNow: _dropped, ...rest } = existing.meta;
@@ -234,6 +242,13 @@ export function useBacklog(mediaType: MediaType) {
 
   const online = useOnline();
 
+  // A Steam sync changes hours and statuses on the server: read them again.
+  const [steamVersion, setSteamVersion] = useState(0);
+  useEffect(
+    () => (mediaType === "game" ? onSteamChange(() => setSteamVersion((v) => v + 1)) : undefined),
+    [mediaType],
+  );
+
   useEffect(() => {
     if (!userId) return undefined;
     let alive = true;
@@ -286,7 +301,7 @@ export function useBacklog(mediaType: MediaType) {
     return () => {
       alive = false;
     };
-  }, [userId, mediaType, online]);
+  }, [userId, mediaType, online, steamVersion]);
 
   const add = useCallback(
     async (input: AddInput): Promise<{ error: string | null }> => {
@@ -543,6 +558,16 @@ export async function updateItemDirect(
         })
       : await supabase.rpc("undo_episode_watch", { p_item_id: item.id, p_session_id: patch.undoWatch });
     return { error: error?.message ?? (!data ? "Couldn't save this watch log." : null), fields: data ?? {} };
+  }
+  if (patch.log) {
+    if (Object.keys(patch).length !== 1) return { error: "Save other changes before logging.", fields: {} };
+    const log = patch.log;
+    const { data, error } = await supabase.rpc("log_diary_entry", {
+      p_request_id: log.requestId, p_item_id: item.id, p_logged_on: log.loggedOn,
+      p_minutes: log.minutes, p_rating: log.rating, p_note: log.note,
+      p_rewatch: log.rewatch, p_finished: log.finished,
+    });
+    return { error: error?.message ?? (!data ? "Couldn't save this log." : null), fields: data ?? {} };
   }
   const fields = normalizeUpdateFields(item, patch);
 
