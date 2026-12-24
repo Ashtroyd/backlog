@@ -51,11 +51,11 @@ npm run dev
 ```
 
 Your library lives in Supabase (email/password account) and syncs across
-devices. `.env.local` needs the project's URL and anon key:
+devices. `.env.local` needs the project's URL and publishable key:
 
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ…
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_…
 ```
 
 ### Database

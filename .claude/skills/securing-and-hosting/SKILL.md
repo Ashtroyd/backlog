@@ -49,16 +49,16 @@ Prove a serious finding on a throwaway local Postgres by acting as another perso
 ## Secrets
 
 - Only `NEXT_PUBLIC_*` values may reach the browser. After a build,
-  `grep -rlE "service_role|sb_secret_|VAPID_PRIVATE" .next/static` must find nothing. The public key in
-  `ci.yml` is meant to be public.
+  `grep -rlE "service_role|sb_secret_|VAPID_PRIVATE" .next/static` must find nothing. The publishable key (`sb_publishable_…`)
+  is meant to be public; don't bring back the legacy anon key.
 - Keys live in Vercel, GitHub Actions secrets and `.env.local`. Changing one means changing every copy, then
   redeploying.
 - Never print a key, even part of one. If one is exposed, replace it first and tidy up second.
 
 ## Hosting
 
-- Pushing to `main` deploys. **Pull requests run CI against the live Supabase project**, and account tests
-  write to two test accounts there. Two runs at once interfere with each other.
+- Pushing to `main` deploys. CI runs against a temporary Supabase that it starts itself, never the live
+  project. Keep live URLs and keys out of `ci.yml`.
 - `migrations.yml` applies new migrations to the live database on merge once its secrets are set. Treat any
   file in `supabase/migrations/` as a live change.
 - Database change order: add the new thing, deploy code that uses it, remove the old thing later.

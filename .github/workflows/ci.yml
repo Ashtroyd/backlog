@@ -5,12 +5,6 @@ on:
     branches: [main]
   pull_request:
 
-env:
-  # The Supabase anon key is public by design (it ships in the client bundle);
-  # row-level security is what protects the data.
-  NEXT_PUBLIC_SUPABASE_URL: https://ttapmtrzzodzojunivcc.supabase.co
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR0YXBtdHJ6em9kem9qdW5pdmNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM1MTUyMzgsImV4cCI6MjA5OTA5MTIzOH0.ZoOzgygE1Sbg9tDGOPbTsU644aOFsm04MCiSGtcsbsI
-
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -23,14 +17,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # Tests never touch the live project: this starts a temporary Supabase on
+      # the runner, applies every file in supabase/migrations/ to it, and points
+      # the build and the tests at it. It disappears with the runner.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Start a temporary database
+        run: |
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,postgres-meta,mailpit,supavisor > /dev/null
+          supabase status -o json > "$RUNNER_TEMP/supabase.json"
+          url=$(jq -er .API_URL "$RUNNER_TEMP/supabase.json")
+          key=$(jq -er .PUBLISHABLE_KEY "$RUNNER_TEMP/supabase.json")
+          echo "NEXT_PUBLIC_SUPABASE_URL=$url" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$key" >> "$GITHUB_ENV"
       - run: npm run build
       - run: npm run lint
       - run: node --experimental-strip-types --test tests/*.unit.mjs
-      # Account-backed tests reuse two fixed accounts (tests/support/accounts.ts)
-      # and skip unless the E2E_PASSWORD repo secret is set.
+      # Account-backed tests create two made-up accounts in the temporary
+      # database (tests/support/accounts.ts) and refuse to run anywhere else.
       - run: npx playwright test
         env:
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
           E2E_PRODUCTION: "1"
       - uses: actions/upload-artifact@v4
         if: failure()
