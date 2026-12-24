@@ -44,14 +44,17 @@ function MonthContent({userId,month}:{userId:string;month:string}) {
           <p className="type-secondary mt-1">
             {recap.average !== null ? `Average rating ${recap.average.toFixed(1)}/5 across scored completions.` : "No scored completions in this month."}
           </p>
-          <dl className="mt-4 grid grid-cols-4 overflow-hidden rounded-group bg-group">
-            {Object.entries(recap.byType).map(([type, count]) => (
-              <div key={type} className="border-line p-4 not-first:border-l-[0.5px] max-sm:px-3">
-                <dt className="type-footnote">{labels[type as keyof typeof labels]}</dt>
-                <dd className="text-[1.375rem] font-bold leading-7 tabular-nums text-ink">{count}</dd>
-              </div>
-            ))}
-          </dl>
+          {/* Two across once large text leaves four cells narrower than their words. */}
+          <div className="@container mt-4">
+            <dl className="grid grid-cols-4 @max-[17.5rem]:grid-cols-2 overflow-hidden rounded-group bg-group">
+              {Object.entries(recap.byType).map(([type, count]) => (
+                <div key={type} className="border-line p-4 not-first:border-l-[0.5px] @max-[17.5rem]:nth-3:border-l-0 @max-[17.5rem]:nth-[n+3]:border-t-[0.5px] max-sm:px-3">
+                  <dt className="type-footnote">{labels[type as keyof typeof labels]}</dt>
+                  <dd className="text-[1.375rem] font-bold leading-7 tabular-nums text-ink">{count}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </section>
 
         <section>

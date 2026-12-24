@@ -152,8 +152,8 @@ export function BottomNav() {
               lit && !dragRect ? "bg-fill forced-colors:outline" : ""
             }`}
           >
-            {/* First in the markup, so the visible text reads "Friends 1" like the name. */}
-            <span>{label}</span>
+            {/* First in the markup, and with a space, so the visible text reads "Friends 1" like the name. */}
+            <span>{label}</span>{" "}
             <span className="relative -order-1">
               {lit ? <Filled className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)] text-accent-icon" /> : <Icon className="h-[min(1.5rem,24px)] w-[min(1.5rem,24px)]" />}
               {!!badge && (
