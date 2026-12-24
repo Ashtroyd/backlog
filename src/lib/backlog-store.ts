@@ -15,6 +15,16 @@ import { useOnline } from "./use-online";
 import { asLastKnown, cleanNote, toItemRow, toNoteRows, withNotes } from "./item-notes";
 import { loadMyNotes, restoreNotes, saveMyNote } from "./item-notes-data";
 import type { WatchInput } from "./watch-history";
+import {
+  buildBackup,
+  looksLikeItem,
+  parseBackup,
+  planRestore,
+  planUndo,
+  type CurrentLibrary,
+  type ItemPatch,
+  type UndoPlan,
+} from "./backup";
 import type { DiaryInput } from "./diary";
 import type {
   BacklogItem,
@@ -148,17 +158,6 @@ function normalizeUpdateFields(
       : null;
   }
   return fields;
-}
-
-function looksLikeItem(i: unknown): i is BacklogItem {
-  const x = i as BacklogItem;
-  return (
-    !!x &&
-    typeof x.id === "string" &&
-    typeof x.title === "string" &&
-    typeof x.media_type === "string" &&
-    typeof x.status === "string"
-  );
 }
 
 /** One-time upload of items from the app's localStorage era. */
@@ -757,19 +756,37 @@ export async function fetchContinueItems(
 
 /* ---------- backup ---------- */
 
-/** Downloads the whole cloud library as a JSON backup file. */
+const INSERT_CHUNK = 500;
+/** Ids per `in.(…)` filter, short enough for a URL. */
+const ID_CHUNK = 100;
+/** Title updates in flight at once. */
+const PATCH_PARALLEL = 8;
+
+type BackupTable = "items" | "episode_watch_sessions" | "diary_entries" | "episode_ratings" | "top_picks" | "item_notes";
+
+/** Every backed-up table the user owns, read in full (paged). */
+async function readLibrary(userId: string) {
+  return Promise.all([
+    fetchAllRows("items", userId),
+    fetchAllRows("episode_watch_sessions", userId),
+    loadMyNotes(userId, 30_000),
+    fetchAllRows("diary_entries", userId),
+    fetchAllRows("episode_ratings", userId, ["item_id", "kind", "key"]),
+    fetchAllRows("top_picks", userId),
+  ]);
+}
+
+/** Downloads the whole cloud library, with private notes, watch history, diary, episode ratings and top picks, as a JSON backup file. */
 export async function exportBacklog() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not signed in.");
-  const [rows, notes] = await Promise.all([loadMyRows(user.id), loadMyNotes(user.id, 30_000)]);
+  const [items, sessions, notes, diaryEntries, episodeRatings, topPicks] = await readLibrary(user.id);
   // No file is better than one that quietly leaves the notes out.
   if (!notes) throw new Error("Couldn't load your notes.");
-  const items = (rows as (BacklogItem & { user_id?: string })[])
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map(({ user_id: _user, ...rest }) => ({ ...rest, notes: notes.get(rest.id) ?? null }));
-  const blob = new Blob([JSON.stringify(items, null, 2)], {
+  const backup = buildBackup(items, sessions, notes, new Date(), { diaryEntries, episodeRatings, topPicks });
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);
@@ -780,42 +797,161 @@ export async function exportBacklog() {
   URL.revokeObjectURL(url);
 }
 
-/** Replaces the cloud library with the contents of a backup file. */
+/** Every row the user owns in a table, in a stable order, paged past the API's 1,000-row cap. */
+async function fetchAllRows(
+  table: Exclude<BackupTable, "item_notes">,
+  userId: string,
+  order: string[] = ["created_at", "id"],
+): Promise<Record<string, unknown>[]> {
+  const rows: Record<string, unknown>[] = [];
+  const page = 1000;
+  for (let from = 0; ; from += page) {
+    let query = supabase.from(table).select("*").eq("user_id", userId);
+    for (const column of order) query = query.order(column, { ascending: true });
+    const { data, error } = await query.range(from, from + page - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as Record<string, unknown>[]));
+    if (!data || data.length < page) return rows;
+  }
+}
+
+/** Inserts in chunks (or adds missing rows only, with `skipExisting`); returns the first error message, or null. */
+async function insertAll(
+  table: BackupTable,
+  rows: object[],
+  skipExisting?: { onConflict: string },
+): Promise<string | null> {
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+    const chunk = rows.slice(i, i + INSERT_CHUNK);
+    const { error } = skipExisting
+      ? await supabase.from(table).upsert(chunk, { onConflict: skipExisting.onConflict, ignoreDuplicates: true })
+      : await supabase.from(table).insert(chunk);
+    if (error) return error.message;
+  }
+  return null;
+}
+
+/** Writes notes, replacing any already there; returns an error message, or null. */
+async function upsertNotes(rows: object[]): Promise<string | null> {
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+    const { error } = await supabase.from("item_notes").upsert(rows.slice(i, i + INSERT_CHUNK), { onConflict: "item_id" });
+    if (error) return error.message;
+  }
+  return null;
+}
+
+/** Deletes the user's rows by id (or `column`); returns an error message, or null. */
+async function deleteIds(table: BackupTable, ids: string[], userId: string, column = "id"): Promise<string | null> {
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    const { error } = await supabase.from(table).delete().eq("user_id", userId).in(column, ids.slice(i, i + ID_CHUNK));
+    if (error) return error.message;
+  }
+  return null;
+}
+
+/**
+ * Updates titles by id, a few at a time. With `mustExist`, a title that no
+ * longer exists (a policy or another device) counts as a failure, since a
+ * blocked update gives no error, only zero rows.
+ */
+async function patchItems(patches: ItemPatch[], userId: string, mustExist: boolean): Promise<string | null> {
+  for (let i = 0; i < patches.length; i += PATCH_PARALLEL) {
+    const results = await Promise.all(
+      patches.slice(i, i + PATCH_PARALLEL).map(({ id, patch }) =>
+        supabase.from("items").update(patch).eq("id", id).eq("user_id", userId).select("id"),
+      ),
+    );
+    for (const { data, error } of results) {
+      if (error) return error.message;
+      if (mustExist && !data?.length) return "A title changed on another device while restoring.";
+    }
+  }
+  return null;
+}
+
+/** Runs every step of an undo, even after one fails; returns the failures, or null. */
+async function runUndo(undo: UndoPlan, userId: string, reachedRemove: boolean): Promise<string | null> {
+  const failures: string[] = [];
+  const step = async (run: () => Promise<string | null>) => {
+    const failure = await run();
+    if (failure) failures.push(failure);
+  };
+  await step(() => deleteIds("episode_watch_sessions", undo.deleteSessions, userId));
+  await step(() => deleteIds("diary_entries", undo.deleteDiaryEntries, userId));
+  await step(() => deleteIds("top_picks", undo.deleteTopPicks, userId));
+  // Once removed titles are deleted, their picks come back with reinsertChildren instead.
+  if (!reachedRemove) await step(() => insertAll("top_picks", undo.reinsertClearedPicks, { onConflict: "id" }));
+  for (const { item_id, kind, keys } of undo.deleteEpisodeRatings) {
+    await step(async () => {
+      const { error } = await supabase.from("episode_ratings").delete()
+        .eq("user_id", userId).eq("item_id", item_id).eq("kind", kind).in("key", keys);
+      return error?.message ?? null;
+    });
+  }
+  await step(() => upsertNotes(undo.putNotes));
+  await step(() => deleteIds("item_notes", undo.clearNotes, userId, "item_id"));
+  // Deleting the added titles also clears anything written under them (cascade).
+  await step(() => deleteIds("items", undo.deleteItems, userId));
+  await step(() => patchItems(undo.park, userId, false));
+  if (reachedRemove) await step(() => insertAll("items", undo.reinsertItems, { onConflict: "id" }));
+  await step(() => patchItems(undo.restore, userId, false));
+  if (reachedRemove) {
+    const back = undo.reinsertChildren;
+    await step(() => insertAll("episode_watch_sessions", back.sessions, { onConflict: "id" }));
+    await step(() => insertAll("diary_entries", back.diaryEntries, { onConflict: "id" }));
+    await step(() => insertAll("episode_ratings", back.episodeRatings, { onConflict: "item_id,kind,key" }));
+    await step(() => insertAll("top_picks", back.topPicks, { onConflict: "id" }));
+    await step(() => insertAll("item_notes", back.notes, { onConflict: "item_id" }));
+  }
+  return failures.length ? failures.join(" / ") : null;
+}
+
+/**
+ * Restores a backup file in place (see `planRestore`): titles in the file
+ * keep their ids and everything tied to them, rows the file has and the
+ * account lacks are added, and titles the file lacks are deleted last. If any
+ * write fails, every change is undone from the snapshot read first.
+ */
 export async function importBacklog(
   text: string,
   userId: string,
-): Promise<{ count: number } | { error: string }> {
-  let parsed: unknown;
+): Promise<{ count: number; watchCount: number; removed: number } | { error: string }> {
+  const parsed = parseBackup(text);
+  if ("error" in parsed) return parsed;
+
+  let current: CurrentLibrary;
   try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { error: "Couldn't read that file." };
+    const [items, sessions, notes, diaryEntries, episodeRatings, topPicks] = await readLibrary(userId);
+    // Nothing is changed until we know the notes can be put back.
+    if (!notes) return { error: "Couldn't read your notes, so nothing was changed. Try again." };
+    current = { items, sessions, notes, diaryEntries, episodeRatings, topPicks };
+  } catch (e) {
+    return { error: `Couldn't read your library, so nothing was changed. ${(e as Error).message ?? ""}`.trim() };
   }
-  if (!Array.isArray(parsed)) {
-    return { error: "That file doesn't look like a Backlog backup." };
+  const plan = planRestore(parsed, current, userId);
+
+  let reachedRemove = false;
+  // Notes go after their titles: item_notes needs the items row to exist.
+  const failure =
+    (await patchItems(plan.park, userId, true)) ??
+    (await patchItems(plan.update, userId, true)) ??
+    (await insertAll("items", plan.insert)) ??
+    (await insertAll("episode_watch_sessions", plan.sessions)) ??
+    (await insertAll("diary_entries", plan.diaryEntries)) ??
+    (await insertAll("episode_ratings", plan.episodeRatings)) ??
+    (await deleteIds("top_picks", plan.clearTopPicks, userId)) ??
+    (await insertAll("top_picks", plan.topPicks)) ??
+    (await upsertNotes(plan.notes.map(({ previous: _previous, ...row }) => row))) ??
+    ((reachedRemove = true), await deleteIds("items", plan.remove, userId));
+  if (!failure) return { count: parsed.items.length, watchCount: plan.sessions.length, removed: plan.remove.length };
+
+  const undoFailure = await runUndo(planUndo(plan, current, userId), userId, reachedRemove);
+  if (undoFailure) {
+    return {
+      error: `Restore failed, and putting your library back also failed, so some titles or what's tied to them may be wrong or missing. Keep your backup file. ${failure} / ${undoFailure}`,
+    };
   }
-  const valid = parsed.filter(looksLikeItem);
-
-  // Nothing is deleted until we know the notes can be put back.
-  const current = await loadMyNotes(userId, 30_000);
-  if (!current)
-    return { error: "Couldn't reach your library, so nothing was changed. Try again." };
-  const notes = toNoteRows(valid, userId, current);
-
-  const { error: deleteError } = await supabase
-    .from("items")
-    .delete()
-    .eq("user_id", userId);
-  if (deleteError) return { error: deleteError.message };
-
-  if (valid.length) {
-    const { error: insertError } = await supabase
-      .from("items")
-      .insert(valid.map((i) => ({ ...toItemRow(i), user_id: userId })));
-    if (insertError) return { error: insertError.message };
-    const restored = await restoreNotes(notes);
-    if (restored.error)
-      return { error: "Your titles are back, but some private notes aren't. Import the same file again." };
-  }
-  return { count: valid.length };
+  return {
+    error: `Restore failed, so your library was put back as it was. ${failure}`,
+  };
 }

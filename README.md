@@ -177,8 +177,19 @@ progress remains undated; editing **Total watched** corrects your place without
 inventing or deleting watch dates. Continue's **+1** also records a dated watch.
 Logging new episodes starts or resumes watching without automatically marking
 an ongoing show completed. History remains private even for a shared title.
-Library JSON backups currently cover library items, **not dated watch logs**;
-replacing the library from a backup also removes its associated watch logs.
+JSON backups include private notes, dated watch logs, diary entries, episode
+ratings and top picks. Restoring one updates the titles you already have in
+place, so they keep everything tied to them: watch history, diary entries,
+episode and season ratings, top picks, friends' comments, notifications and
+episode alerts. Anything in the file that your account lacks is added (on an
+empty account the file rebuilds all of it), and where both have a rating or a
+top-picks slot, yours wins. Notes never lose text: yours stays, and a
+different note from the file is added after it. A title that's hidden stays
+hidden, and a column an older file lacks keeps its current value. Titles that aren't in the file are deleted, with
+their notes, history, diary entries, ratings, top picks and comments. If
+anything fails part way, the restore is undone. Older backups (a plain list of
+items, or a file without diary, ratings or picks) still import and leave those
+untouched.
 
 This needs `supabase/migrations/20261021090539_episode_watches.sql`, which adds an owner-only
 history table and two invoker functions for atomic logging and undo; it does not
