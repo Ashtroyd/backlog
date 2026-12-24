@@ -60,7 +60,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ…
 
 ### Database
 
-The schema lives in [`supabase/migrations/`](supabase/migrations/) (21 files,
+The schema lives in [`supabase/migrations/`](supabase/migrations/) (28 files,
 applied in filename order). On a fresh Supabase project, apply all of them with
 the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started):
 
@@ -80,6 +80,11 @@ requests and applies them on every push to `main`. It needs three repo secrets:
 `npx supabase migration new <name>` and never edit an applied one; make schema
 changes through migration files, not the dashboard, or `db push` will fall out
 of sync.
+
+Private notes live in their own owner-only table, `item_notes`. The old
+`items.notes` column stays, always empty, because installed copies of the app
+still send it; a trigger moves whatever arrives. `tests/item-notes.sql` checks
+this against an isolated database.
 
 Search needs no keys at all — it's powered by free, keyless sources, proxied
 through the app's own `/api/search`:

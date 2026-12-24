@@ -77,6 +77,8 @@ export function sampleState(base, me) {
   const logs = [[1, 60], [2, 45], [4, 120], [9, 90], [15, 75], [33, 60], [60, 150], [80, 90], [110, 40], [150, 65]];
   return {
     items: [...items, ...friendItems],
+    itemNotes: [["saltmarsh", "Left off at the lighthouse. The key is under the blue boat."], ["the-ninth-lantern", "Play the second ending before starting the sequel."]]
+      .map(([slug, notes]) => ({ item_id: `item-${slug}`, user_id: me.id, notes, updated_at: iso(1) })),
     goals: [{ user_id: me.id, year, scope: "all", target: 16 }, { user_id: me.id, year, scope: "game", target: 5 }],
     diaryEntries: logs.filter(([d]) => day(d).startsWith(`${year}-`)).map(([d, minutes], i) => ({ id: `log-${i}`, item_id: i % 3 ? "item-saltmarsh" : "item-the-ninth-lantern", user_id: me.id, logged_on: day(d), minutes, rating: null, note: i === 2 ? "Found the second harbour." : null, is_rewatch: false, finished: false, created_at: iso(d) })),
     watchSessions: [[0, 2], [3, 1], [6, 3], [12, 2], [40, 4]].filter(([d]) => day(d).startsWith(`${year}-`)).map(([d, n], i) => ({ id: `watch-${i}`, item_id: i % 2 ? "item-signal-bloom" : "item-the-weather-room", user_id: me.id, watched_on: day(d), episodes: Array.from({ length: n }, (_, e) => ({ ordinal: e + 1, season: 1, number: e + 1, title: `Chapter ${e + 1}` })), is_rewatch: false, created_at: iso(d) })),

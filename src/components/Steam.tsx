@@ -100,12 +100,24 @@ const PAUSE_OPTIONS = [
 /** How long a Steam game can sit unplayed in Playing before it moves to Paused. */
 function PauseSetting({ userId, value, disabled }: { userId: string; value: 14 | 30 | null; disabled: boolean }) {
   const [saving, setSaving] = useState(false);
+  // Shown while it saves and until the saved value arrives.
+  const [picked, setPicked] = useState<{ days: 14 | 30 | null } | null>(null);
+  const [lastValue, setLastValue] = useState(value);
+  if (value !== lastValue) {
+    setLastValue(value);
+    setPicked(null);
+  }
+  const shown = picked ? picked.days : value;
   async function choose(days: 14 | 30 | null) {
-    if (days === value || saving) return;
+    if (days === shown || saving) return;
+    setPicked({ days });
     setSaving(true);
     const { error } = await setPauseAfter(userId, days);
     setSaving(false);
-    if (error) toast("error", error);
+    if (error) {
+      setPicked(null);
+      toast("error", error);
+    }
   }
   return (
     <ListGroup
@@ -120,7 +132,7 @@ function PauseSetting({ userId, value, disabled }: { userId: string; value: 14 |
         <Segmented
           label="Pause games I stop playing"
           options={PAUSE_OPTIONS}
-          value={value === null ? "off" : value === 14 ? "14" : "30"}
+          value={shown === null ? "off" : shown === 14 ? "14" : "30"}
           onChange={(v) => choose(v === "off" ? null : v === "14" ? 14 : 30)}
         />
       </fieldset>

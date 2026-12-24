@@ -1,13 +1,15 @@
 "use client";
 
 import { supabase } from "./supabase";
+import { withoutNotes } from "./item-notes";
 import type { BacklogItem, MediaType, Profile } from "./types";
 
 /**
  * Friend-system data layer. All reads/writes go through Supabase and are
  * gated by row-level security (see supabase/migrations/0002_friends.sql):
  * profiles are readable by any signed-in user; a user's items are readable
- * by accepted friends unless marked private.
+ * by accepted friends unless marked private. Private notes live in the
+ * owner-only item_notes table; nothing here loads them, for anyone.
  */
 
 /** Columns that make up a public Profile. */
@@ -242,7 +244,7 @@ export async function fetchUserItems(userId: string): Promise<BacklogItem[]> {
     .select("*")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
-  return (data as BacklogItem[]) ?? [];
+  return withoutNotes((data as BacklogItem[]) ?? []);
 }
 
 /** A user's favourites — at most one per media type (RLS-gated for friends). */
@@ -252,7 +254,7 @@ export async function fetchFavorites(userId: string): Promise<BacklogItem[]> {
     .select("*")
     .eq("user_id", userId)
     .eq("is_favorite", true);
-  return (data as BacklogItem[]) ?? [];
+  return withoutNotes((data as BacklogItem[]) ?? []);
 }
 
 /** One item by id (RLS: yours, or a friend's non-private). */
@@ -262,7 +264,7 @@ export async function fetchItemById(id: string): Promise<BacklogItem | null> {
     .select("*")
     .eq("id", id)
     .maybeSingle();
-  return (data as BacklogItem) ?? null;
+  return data ? withoutNotes([data as BacklogItem])[0] : null;
 }
 
 /* ---------- review comments ---------- */
@@ -491,7 +493,7 @@ export async function fetchAlsoHave(
     .eq("media_type", mediaType)
     .eq("external_id", externalId)
     .neq("user_id", myId);
-  const rows = (data as ItemRow[]) ?? [];
+  const rows = withoutNotes((data as ItemRow[]) ?? []);
   if (!rows.length) return [];
   const profileMap = new Map(
     (await fetchProfilesByIds(rows.map((r) => r.user_id))).map((p) => [p.id, p]),
@@ -535,7 +537,7 @@ export async function fetchActivity(
     .in("user_id", ids)
     .order("updated_at", { ascending: false })
     .limit(40);
-  const rows = (data as ItemRow[]) ?? [];
+  const rows = withoutNotes((data as ItemRow[]) ?? []);
   const profileMap = new Map(friends.map((f) => [f.profile.id, f.profile]));
   return rows
     .filter((r) => profileMap.has(r.user_id))
@@ -573,7 +575,7 @@ export async function fetchRecommendations(
     string,
     { item: ItemRow; raters: { profile: Profile; rating: number | null }[] }
   >();
-  for (const r of (friendRows as ItemRow[]) ?? []) {
+  for (const r of withoutNotes((friendRows as ItemRow[]) ?? [])) {
     const key = `${r.media_type}:${r.external_id}`;
     if (have.has(key)) continue;
     const profile = profileMap.get(r.user_id);
