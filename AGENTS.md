@@ -18,11 +18,18 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## The team
 
-Specialist agents for this project are in `.claude/agents/`, each with its own skill: product manager, product designer, front-end developer, back-end developer, data analyst, content writer, QA tester, and security and hosting. **All work on the site goes through them; this is the owner's standing instruction.** Before starting any change, load the `team-workflow` skill (`.claude/skills/team-workflow/SKILL.md`) and follow it as the lead: it says who is needed for which kind of work, how to brief them and how to check the result. A small job uses just two specialists: one makes the change and a different one checks it. Whoever builds something never signs it off. If you are one of those specialists, do your own part and don't start the team again.
+Specialist agents for this project are in `.claude/agents/`, each with its own skill: product manager, product designer, front-end developer, back-end developer, data analyst, content writer, QA tester, and security and hosting. **The owner's standing instruction is to size every task first and use the fewest of them that keep it safe**, to save usage. Before starting any change, load the `team-workflow` skill (`.claude/skills/team-workflow/SKILL.md`) and follow it as the lead. Pick the size yourself, without starting an agent to decide:
+
+- **Solo**, no specialists: wording, spacing and small clear fixes.
+- **Pair**, 2: ordinary features, stats and trickier bugs. One builds, one checks.
+- **Careful**, 3 including security: anything touching saved ratings or other stored data, privacy or sign-in.
+- **Full**, 4 or more: only big new features or redesigns.
+
+Tell the owner the size and why in one line, then carry on without waiting. Move up a size if the work turns out riskier than it looked. If the owner says "use fewer" or "use the full team", do that. When specialists are used, whoever builds something never signs it off. If you are one of those specialists, do your own part and don't start the team again.
 
 ## Standing rules
 
-- Ask the owner before opening a pull request, merging, or changing the live database. Merging to `main` updates the live site.
+- Ask the owner before opening a pull request, merging, or changing the live database, whatever the task's size. Merging to `main` updates the live site.
 - The live database holds real libraries, ratings and diaries: never drop, delete, truncate or rewrite data there.
 - Never use live Supabase keys for local testing. `previewing-full-pages` runs the site on made-up data.
 - This repository is public. Never commit or post private keys, emails, real libraries or details of an unfixed security hole.
